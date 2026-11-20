@@ -164,7 +164,7 @@ describe('migrate', () => {
       '1111_credit': { last4: '1111', type: 'credit', holder: 'FACUNDO', accountId: 'acc' },
     });
     expect(out.config.cards.cycles).toEqual({
-      'acc_2026-10-25': { accountId: 'acc', closingDate: '2026-10-25', dueDate: '2026-11-05' },
+      'acc_2026-10-25': { accountId: 'acc', closingDate: '2026-10-25', dueDate: '2026-11-05', month: '2026-10' },
     });
     expect(out.config.categories.items).toEqual({ food: { name: 'comida', color: '#fff', archived: false } });
     expect(out.config.fixedTypes.items).toEqual({
@@ -172,6 +172,13 @@ describe('migrate', () => {
       t2: { name: 'Gym', disabled: true },
     });
     expect(out.config.merchants.items).toEqual({ k: { merchant: 'KIOSCO', categoryId: 'food' } });
+  });
+
+  it('gives the migrated closings their statement month', () => {
+    const cycle = (closingDate) => ({ id: `acc_${closingDate}`, data: { accountId: 'acc', closingDate, dueDate: null } });
+    const out = migrate(base({ cycles: [cycle('2026-08-27'), cycle('2026-10-01'), cycle('2026-10-29')] }));
+    const months = Object.fromEntries(Object.entries(out.config.cards.cycles).map(([key, c]) => [key, c.month]));
+    expect(months).toEqual({ 'acc_2026-08-27': '2026-08', 'acc_2026-10-01': '2026-09', 'acc_2026-10-29': '2026-10' });
   });
 
   it('counts what it read and wrote', () => {

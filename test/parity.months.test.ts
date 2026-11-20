@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { decode } from '../scripts/lib/dumpFormat.js';
 import { migrate } from '../scripts/lib/migration.js';
+import { assignCycleMonths, cycleKey } from '../scripts/lib/cycleMonths.js';
 import { toMonthData, toAppConfig, expensesOf, ratesOf, capsOf, fixedOf, entriesOf } from '../web/src/data/monthDoc';
 import { homeMonths, groupMonths, offeredMonths } from '../web/src/data/monthsFor';
 import { monthOfInstant } from '../web/src/data/months';
@@ -30,8 +31,11 @@ const newestFirst = (a: { id: string; purchaseDate: Date }, b: { id: string; pur
 const newestEntryFirst = (a: Entry, b: Entry) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es-AR');
 
+// Both sides get the closing months from the same function: the old collections and a dump taken
+// before the months were assigned have none.
 function loadOld(dump: Dump) {
   const read = (name: string) => dump[name] ?? [];
+  const { months: cycleMonths } = assignCycleMonths(read('cycles').map(({ data: d }) => ({ accountId: d.accountId, closingDate: d.closingDate, month: d.month })));
   const expenses = read('expenses')
     .map(({ id, data: d }): Expense => ({
       id,
@@ -51,7 +55,7 @@ function loadOld(dump: Dump) {
   const cards: CardsData = {
     accounts: read('accounts').map(({ id, data: d }) => ({ id, name: d.name, owner: d.owner })),
     cards: read('cards').map(({ data: d }) => ({ last4: d.last4, type: d.type, holder: d.holder, accountId: d.accountId })),
-    cycles: read('cycles').map(({ data: d }) => ({ accountId: d.accountId, closingDate: d.closingDate, dueDate: d.dueDate ?? null, month: d.closingDate.slice(0, 7) })),
+    cycles: read('cycles').map(({ data: d }) => ({ accountId: d.accountId, closingDate: d.closingDate, dueDate: d.dueDate ?? null, month: d.month ?? cycleMonths[cycleKey(d as { accountId: string; closingDate: string })] })),
   };
   const categories: Category[] = read('categories')
     .map(({ id, data: d }) => ({ id, name: d.name, color: d.color, archived: d.archived ?? false }))
@@ -76,10 +80,18 @@ function loadOld(dump: Dump) {
   };
 }
 
+// config/cards as stored, with the months assigned to the closings that lack one (as the cycles:months script does).
+function withCycleMonths(config: Record<string, any>) {
+  const cycles: Record<string, Record<string, any>> = config.cards?.cycles ?? {};
+  const { months } = assignCycleMonths(Object.values(cycles) as { accountId: string; closingDate: string; month?: string }[]);
+  const patched = Object.fromEntries(Object.entries(cycles).map(([key, c]) => [key, { ...c, month: c.month ?? months[key] }]));
+  return config.cards ? { ...config, cards: { ...config.cards, cycles: patched } } : config;
+}
+
 // The migrated documents in the dump when it has them; otherwise the migration of its old collections.
 function loadNew(dump: Dump) {
   if (dump.months?.length && dump.config?.length) {
-    const config = Object.fromEntries(dump.config.map(({ id, data }) => [id, data]));
+    const config = withCycleMonths(Object.fromEntries(dump.config.map(({ id, data }) => [id, data])));
     return {
       months: Object.fromEntries(dump.months.map(({ id, data }) => [id, data])),
       config,

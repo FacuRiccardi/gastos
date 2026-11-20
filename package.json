@@ -17,6 +17,7 @@
     "dev:emulators": "firebase emulators:start --only auth,firestore --project demo-gastos --import=emulator-state --export-on-exit",
     "dev:seed": "node scripts/seed-emulator.js",
     "migrate": "node scripts/migrate-to-months.js",
+    "cycles:months": "node scripts/assign-cycle-months.js",
     "dev:web": "npm --prefix web run dev -- --mode emulator"
   },
   "dependencies": {

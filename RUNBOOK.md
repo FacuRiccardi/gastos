@@ -247,6 +247,78 @@ gcloud scheduler jobs resume renew-watch-daily --location=us-central1
 
 `terraform apply` desde `main` también restaura el `push_endpoint`. Si la función nueva ya llegó a recibir avisos (paso 10), esas compras quedaron solo en `months/*`: recuperarlas desde `main` con `node scripts/reprocess.js --days <N>` (mismas variables que el paso 11). Los documentos migrados (`months`, `config`, `meta`) pueden quedar: no estorban y un nuevo `npm run migrate` los sobrescribe.
 
+## Mes de los cortes
+
+Cada corte de tarjeta (`config/cards.cycles`) guarda el mes del resumen al que pertenece (`month`, `YYYY-MM`): Inicio y Gastos agrupan por ese mes y ya no lo deducen de la fecha de cierre. Los cortes que ya existen no lo tienen: hay que asignárselo **una sola vez** con `npm run cycles:months`, y después desplegar la web. La regla: cada corte toma el mes de su fecha, salvo que la cuenta tenga dos cortes en el mismo mes; en ese caso el más temprano toma el mes anterior. Con los datos actuales cambian solo tres cortes de BBVA Facu:
+
+| Corte | Mes asignado |
+|---|---|
+| 02/10/2025 | 2025-09 |
+| 02/07/2026 | 2026-06 |
+| 01/10/2026 | 2026-09 |
+
+El script es seguro de repetir: nunca pisa un `month` ya guardado, solo completa los que faltan. Por defecto **solo muestra**; con `--write` escribe. Si encuentra un conflicto (dos cortes que no se pueden ordenar con meses crecientes), lo lista, sale con código 1 y no escribe nada. La web vieja ignora el campo extra, así que asignar los meses antes de desplegar no la rompe.
+
+Todo desde la raíz del repo, en PowerShell.
+
+0. **Requisitos.**
+   - La rama `feat/cycle-month` ya está mergeada a `main`, y estás parado en `main` con el árbol limpio y actualizado: `git switch main; git pull; git status` (el deploy construye la web con lo que hay en el directorio, no con lo que está en GitHub).
+   - Sesión de gcloud como en los pasos únicos de arriba: `gcloud auth login`, `gcloud auth application-default login` y `gcloud config set project <project-id>`.
+   - Opcional, pero conviene: `npm test` y `npm --prefix web test` pasan.
+1. **Respaldo** (solo lectura sobre producción). Copia de producción a `emulator-data/`, que además es el dato del ensayo del paso 2:
+   ```powershell
+   $env:GCP_PROJECT_ID = '<project-id>'
+   npm run dev:dump
+   Remove-Item Env:GCP_PROJECT_ID
+   ```
+2. **Ensayo en el emulador.**
+   - Terminal A, dejarla corriendo:
+     ```powershell
+     npm run dev:emulators
+     ```
+   - Terminal B (nueva, sin `GCP_PROJECT_ID`: el script se niega a correr con las dos variables):
+     ```powershell
+     npm run dev:seed
+     $env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'
+     npm run cycles:months
+     ```
+     Debe decir `Target: EMULATOR 127.0.0.1:8080 (project demo-gastos)` (si dice `PRODUCTION`, parar), listar los cortes por cuenta con `*` solo en los tres de la tabla, y terminar con `Dry run: N closing(s) would get a month` y **sin conflictos**.
+   - Escribir y repetir:
+     ```powershell
+     npm run cycles:months -- --write
+     npm run cycles:months -- --write
+     Remove-Item Env:FIRESTORE_EMULATOR_HOST
+     ```
+     La primera imprime `Wrote N closing(s).` y la segunda `Wrote 0 closings (all of them already have a month).`
+   - Cerrar los emuladores con Ctrl+C en la terminal A (guardan su estado en `emulator-state/`; el próximo `dev:seed` lo pisa).
+3. **Producción: ensayo sin escribir.**
+   ```powershell
+   $env:GCP_PROJECT_ID = '<project-id>'
+   npm run cycles:months
+   ```
+   Debe decir `Target: PRODUCTION project <project-id>`. Revisar la salida: solo los tres cortes de BBVA Facu de la tabla (02/10/2025 → 2025-09, 02/07/2026 → 2026-06, 01/10/2026 → 2026-09) llevan `*`, el resto tiene el mes de su fecha, y no hay conflictos. Si hay otra cosa, parar y no seguir.
+4. **Producción: escribir.** Con la misma variable del paso 3:
+   ```powershell
+   npm run cycles:months -- --write
+   npm run cycles:months -- --write
+   ```
+   La primera imprime `Wrote N closing(s).` y la segunda tiene que imprimir `Wrote 0 closings (all of them already have a month).`
+5. **Desplegar la web.**
+   ```powershell
+   npm run web:deploy
+   ```
+   (Si `firebase` no sabe el proyecto, agregar `-- --project <project-id>`.) Si alguien cargó cortes con la web vieja entre el paso 4 y este, esos quedaron sin mes: volver a correr el paso 4 (solo completa los que faltan).
+6. **Verificación en la app.** Recargar con Ctrl+F5 y abrir la consola del navegador (F12):
+   - **Inicio** muestra el período de noviembre: BBVA Mai 23/10–19/11 y BBVA Facu 30/10–26/11, mientras no haya pasado el corte de Facu del 26/11.
+   - **Gastos → Septiembre 2026** muestra BBVA Facu 28/08–01/10 (el corte del 01/10 es el resumen de septiembre).
+   - **Tarjetas → cargar cortes**: pegar una línea de prueba para una cuenta y mirar la vista previa; propone el mes siguiente al del último corte. No hace falta guardar (Cancelar).
+   - La consola no muestra avisos del tipo `Cycle ... has no month`.
+7. **Vuelta atrás.** El campo `month` extra no molesta a la web vieja (elige los campos uno por uno), así que volver atrás es seguro en cualquier momento: `git switch main`, ir al commit anterior al merge (`git switch --detach <commit-anterior>`) y `npm run web:deploy`. No hace falta borrar los `month`. Si un mes quedó mal asignado, se corrige borrando ese corte en *Tarjetas* y volviendo a cargarlo con el mes correcto en la vista previa (la app todavía no edita el mes de un corte guardado).
+8. **Limpieza.** Sacar la variable de la sesión:
+   ```powershell
+   Remove-Item Env:GCP_PROJECT_ID
+   ```
+
 ## Local tests
 
 - `npm test` — parser, decoding, sync and handlers (nothing else required).

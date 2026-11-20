@@ -1,5 +1,6 @@
 // Pure conversion of the old collections into the month-document structure.
 import { monthOfDay, monthOfInstant, inheritSource } from '../../src/months.js';
+import { assignCycleMonths, cycleKey } from './cycleMonths.js';
 
 const BANK_FIELDS = [
   'purchaseDate', 'receivedAt', 'merchant', 'amount', 'currency', 'cardLast4', 'cardType', 'cardHolder', 'status',
@@ -11,6 +12,12 @@ const pick = (data, fields) => Object.fromEntries(fields.map((f) => [f, data[f]]
 const pickPresent = (data, fields) => pick(data, fields.filter((f) => data[f] !== undefined));
 const byId = (docs, build) => Object.fromEntries(docs.map(({ id, data }) => [id, build(data)]));
 const dayOfInstant = (date) => new Date(date.getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+// The old closings have no month: each one gets the statement month assigned by assignCycleMonths.
+function cyclesWithMonth(docs) {
+  const { months } = assignCycleMonths(docs.map(({ data }) => ({ accountId: data.accountId, closingDate: data.closingDate })));
+  return byId(docs, (d) => ({ ...pick(d, ['accountId', 'closingDate', 'dueDate']), month: months[cycleKey(d)] }));
+}
 
 export function migrate(collections) {
   const read = (name) => collections[name] ?? [];
@@ -102,7 +109,7 @@ export function migrate(collections) {
       cards: {
         accounts: byId(read('accounts'), (d) => pick(d, ['name', 'owner'])),
         cards: byId(read('cards'), (d) => pick(d, ['last4', 'type', 'holder', 'accountId'])),
-        cycles: byId(read('cycles'), (d) => pick(d, ['accountId', 'closingDate', 'dueDate'])),
+        cycles: cyclesWithMonth(read('cycles')),
         seenCards: Object.fromEntries(Object.entries(seenCards).map(([k, v]) => [k, v.card])),
       },
       categories: { items: byId(read('categories'), (d) => ({ name: d.name, color: d.color, archived: false })) },
