@@ -242,9 +242,9 @@ describe('DataStore cardsApi', () => {
             { last4: '2222', type: 'debit', holder: 'LUIS', accountId: 'a2' },
           ],
           cycles: [
-            { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15' },
-            { accountId: 'a1', closingDate: '2026-10-05', dueDate: null },
-            { accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17' },
+            { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+            { accountId: 'a1', closingDate: '2026-10-05', dueDate: null, month: '2026-10' },
+            { accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17', month: '2026-10' },
           ],
         },
       },
@@ -292,7 +292,7 @@ describe('DataStore cardsApi', () => {
     expect(cardsOf()).toEqual({
       accounts: [{ id: 'a2', name: 'Banco Dos', owner: 'LUIS' }],
       cards: [{ last4: '2222', type: 'debit', holder: 'LUIS', accountId: 'a2' }],
-      cycles: [{ accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17' }],
+      cycles: [{ accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17', month: '2026-10' }],
     })
     expect(backend.reads).toEqual(reads)
     expect(cardsOf()).toEqual(await persisted())
@@ -322,14 +322,14 @@ describe('DataStore cardsApi', () => {
   it('addCycles adds new cycles and replaces one with the same closing date', async () => {
     const { backend, store, reads, cardsOf, persisted } = await open()
     await store.cardsApi.addCycles('a1', [
-      { closingDate: '2026-11-05', dueDate: '2026-11-15' },
-      { closingDate: '2026-10-05', dueDate: '2026-10-16' },
+      { closingDate: '2026-11-05', dueDate: '2026-11-15', month: '2026-11' },
+      { closingDate: '2026-10-05', dueDate: '2026-10-16', month: '2026-10' },
     ])
     expect(cardsOf()?.cycles).toEqual([
-      { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15' },
-      { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-10-16' },
-      { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-11-15' },
-      { accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17' },
+      { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+      { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-10-16', month: '2026-10' },
+      { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-11-15', month: '2026-11' },
+      { accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17', month: '2026-10' },
     ])
     expect(backend.reads).toEqual(reads)
     expect(cardsOf()).toEqual(await persisted())
@@ -339,8 +339,8 @@ describe('DataStore cardsApi', () => {
     const { backend, store, reads, cardsOf, persisted } = await open()
     await store.cardsApi.deleteCycle('a1', '2026-10-05')
     expect(cardsOf()?.cycles).toEqual([
-      { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15' },
-      { accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17' },
+      { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+      { accountId: 'a2', closingDate: '2026-10-07', dueDate: '2026-10-17', month: '2026-10' },
     ])
     expect(backend.reads).toEqual(reads)
     expect(cardsOf()).toEqual(await persisted())

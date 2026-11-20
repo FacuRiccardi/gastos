@@ -150,7 +150,7 @@ export function createFakeBackend(
       merge('config/cards', { cards: { [cardKey(card)]: DELETE } })
     },
     async addCycles(accountId, cycles) {
-      const entries = cycles.map((c) => [cycleKey(accountId, c.closingDate), { accountId, closingDate: c.closingDate, dueDate: c.dueDate }])
+      const entries = cycles.map((c) => [cycleKey(accountId, c.closingDate), { accountId, closingDate: c.closingDate, dueDate: c.dueDate, month: c.month }])
       merge('config/cards', { cycles: Object.fromEntries(entries) })
     },
     async deleteCycle(accountId, closingDate) {

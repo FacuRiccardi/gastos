@@ -9,9 +9,13 @@ export type Card = {
   accountId: string
 }
 
-export type Cycle = { accountId: string; closingDate: string; dueDate: string | null }
+/** `month` is the statement month ('YYYY-MM') the closing belongs to. */
+export type Cycle = { accountId: string; closingDate: string; dueDate: string | null; month: string }
 
-export type NewCycle = { closingDate: string; dueDate: string | null }
+export type NewCycle = { closingDate: string; dueDate: string | null; month: string }
+
+/** A cycle as parsed from text, before the month is assigned. */
+export type ParsedCycle = Omit<NewCycle, 'month'>
 
 export type DetectedCard = { last4: string; type: 'credit' | 'debit'; holder: string }
 

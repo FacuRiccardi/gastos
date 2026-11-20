@@ -29,12 +29,12 @@ const cards = [
   { last4: '5678', type: 'credit' as const, holder: 'BETO', accountId: 'a2' },
 ]
 const cycles: CardsData['cycles'] = [
-  { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15' },
-  { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-10-15' },
-  { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-11-16' },
-  { accountId: 'a2', closingDate: '2026-09-10', dueDate: '2026-09-20' },
-  { accountId: 'a2', closingDate: '2026-10-10', dueDate: '2026-10-20' },
-  { accountId: 'a2', closingDate: '2026-11-10', dueDate: '2026-11-20' },
+  { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+  { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-10-15', month: '2026-10' },
+  { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-11-16', month: '2026-11' },
+  { accountId: 'a2', closingDate: '2026-09-10', dueDate: '2026-09-20', month: '2026-09' },
+  { accountId: 'a2', closingDate: '2026-10-10', dueDate: '2026-10-20', month: '2026-10' },
+  { accountId: 'a2', closingDate: '2026-11-10', dueDate: '2026-11-20', month: '2026-11' },
 ]
 const data = (over: Partial<CardsData> = {}): CardsData => ({ accounts, cards, cycles, ...over })
 
@@ -153,7 +153,7 @@ describe('buildHomePeriods', () => {
 
   it('an account without the closing of the current month yet contributes its open tab', () => {
     // a1 already has its December closing, a2 not: on Nov 15 the current month is December
-    const d = data({ cycles: [...cycles, { accountId: 'a1', closingDate: '2026-12-05', dueDate: '2026-12-15' }] })
+    const d = data({ cycles: [...cycles, { accountId: 'a1', closingDate: '2026-12-05', dueDate: '2026-12-15', month: '2026-12' }] })
     const list = [expense({ amount: 10, purchaseDate: new Date('2026-11-14T15:00:00Z') }), expense({ amount: 20, cardLast4: '5678', purchaseDate: new Date('2026-11-14T15:00:00Z') })]
     const { current, closed } = build('2026-11-15', d, list)
     expect(current?.month).toBe('2026-12')

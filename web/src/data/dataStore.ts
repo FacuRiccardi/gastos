@@ -85,7 +85,7 @@ export class DataStore {
       },
       addCycles: async (accountId, cycles) => {
         await cards.addCycles(accountId, cycles)
-        const added = cycles.map((x) => ({ accountId, closingDate: x.closingDate, dueDate: x.dueDate }))
+        const added = cycles.map((x) => ({ accountId, closingDate: x.closingDate, dueDate: x.dueDate, month: x.month }))
         const keys = new Set(added.map(ofCycle))
         this.patchCards((c) => ({ ...c, cycles: [...c.cycles.filter((x) => !keys.has(ofCycle(x))), ...added].sort(byKey(ofCycle)) }))
       },

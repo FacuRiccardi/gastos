@@ -83,7 +83,7 @@ const card = (last4: string, accountId: string, over: Partial<Card> = {}): Card 
   ...over,
 })
 const cycles = (accountId: string, dates: string[]): Cycle[] =>
-  dates.map((closingDate) => ({ accountId, closingDate, dueDate: null }))
+  dates.map((closingDate) => ({ accountId, closingDate, dueDate: null, month: closingDate.slice(0, 7) }))
 let seq = 0
 const exp = (iso: string, amount: number, over: Partial<Expense> = {}): Expense => ({
   id: `e${++seq}`,

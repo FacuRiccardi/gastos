@@ -8,9 +8,9 @@ import type { Account, Cycle } from './types'
 const s = strings.cards
 const account: Account = { id: 'acc1', name: 'Visa Test', owner: 'ANA' }
 const cycles: Cycle[] = [
-  { accountId: 'acc1', closingDate: '2026-03-05', dueDate: '2026-03-15' },
-  { accountId: 'acc2', closingDate: '2026-01-01', dueDate: null },
-  { accountId: 'acc1', closingDate: '2026-02-05', dueDate: null },
+  { accountId: 'acc1', closingDate: '2026-03-05', dueDate: '2026-03-15', month: '2026-03' },
+  { accountId: 'acc2', closingDate: '2026-01-01', dueDate: null, month: '2026-01' },
+  { accountId: 'acc1', closingDate: '2026-02-05', dueDate: null, month: '2026-02' },
 ]
 
 function setup(list: Cycle[] = cycles) {
@@ -50,6 +50,7 @@ describe('CyclesSection', () => {
       accountId: 'acc1',
       closingDate: `2026-01-${String(i + 1).padStart(2, '0')}`,
       dueDate: null,
+      month: '2026-01',
     }))
     const { user } = setup(many)
     await openList(user)
@@ -74,8 +75,8 @@ describe('CyclesSection', () => {
     await user.click(screen.getByRole('button', { name: s.loadSeveral }))
     expect(api.addCycles).toHaveBeenCalledTimes(1)
     expect(api.addCycles).toHaveBeenCalledWith('acc1', [
-      { closingDate: '2026-04-05', dueDate: '2026-04-15' },
-      { closingDate: '2026-05-05', dueDate: null },
+      { closingDate: '2026-04-05', dueDate: '2026-04-15', month: '2026-04' },
+      { closingDate: '2026-05-05', dueDate: null, month: '2026-05' },
     ])
   })
 

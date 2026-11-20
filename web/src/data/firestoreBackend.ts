@@ -111,7 +111,7 @@ export function createFirestoreBackend(db: Firestore): Backend {
     },
     async addCycles(accountId, cycles) {
       if (cycles.length === 0) return
-      const entries = cycles.map((c) => [cycleKey(accountId, c.closingDate), { accountId, closingDate: c.closingDate, dueDate: c.dueDate }])
+      const entries = cycles.map((c) => [cycleKey(accountId, c.closingDate), { accountId, closingDate: c.closingDate, dueDate: c.dueDate, month: c.month }])
       await merge('cards', { cycles: Object.fromEntries(entries) })
     },
     async deleteCycle(accountId, closingDate) {

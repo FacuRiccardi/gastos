@@ -229,6 +229,13 @@ describe('fake backend', () => {
     expect(await backend.readMonth('2026-10')).toMatchObject({ rate: 1000, rateInherited: true, cap: 800, capInherited: false })
   })
 
+  it('addCycles stores the month', async () => {
+    const backend = createFakeBackend({})
+    const a = await backend.cards.createAccount({ name: 'Visa', owner: 'ANA' })
+    await backend.cards.addCycles(a, [{ closingDate: '2026-10-01', dueDate: null, month: '2026-09' }])
+    expect((await backend.readConfig()).cards.cycles).toEqual([{ accountId: a, closingDate: '2026-10-01', dueDate: null, month: '2026-09' }])
+  })
+
   it('cards: accounts, cards and cycles, and deleting an account takes its cards and cycles', async () => {
     const backend = createFakeBackend({
       config: { seenCards: [{ last4: '9999', type: 'debit', holder: 'ANA', lastSeen: '2026-10-01' }] },
@@ -239,10 +246,10 @@ describe('fake backend', () => {
     await backend.cards.saveCard({ last4: '1234', type: 'credit', holder: 'ANA', accountId: a1 })
     await backend.cards.saveCard({ last4: '5678', type: 'credit', holder: 'BETO', accountId: a2 })
     await backend.cards.saveCard({ last4: '4321', type: 'debit', holder: 'ANA', accountId: a2 })
-    await backend.cards.addCycles(a1, [{ closingDate: '2026-10-23', dueDate: '2026-11-03' }])
+    await backend.cards.addCycles(a1, [{ closingDate: '2026-10-23', dueDate: '2026-11-03', month: '2026-10' }])
     await backend.cards.addCycles(a2, [
-      { closingDate: '2026-10-20', dueDate: null },
-      { closingDate: '2026-11-20', dueDate: null },
+      { closingDate: '2026-10-20', dueDate: null, month: '2026-10' },
+      { closingDate: '2026-11-20', dueDate: null, month: '2026-11' },
     ])
     await backend.cards.removeCard({ last4: '4321', type: 'debit' })
     await backend.cards.deleteCycle(a2, '2026-11-20')
@@ -251,7 +258,7 @@ describe('fake backend', () => {
     expect(config.cards).toEqual({
       accounts: [{ id: a2, name: 'Master', owner: 'BETO' }],
       cards: [{ last4: '5678', type: 'credit', holder: 'BETO', accountId: a2 }],
-      cycles: [{ accountId: a2, closingDate: '2026-10-20', dueDate: null }],
+      cycles: [{ accountId: a2, closingDate: '2026-10-20', dueDate: null, month: '2026-10' }],
     })
     expect(config.seenCards).toEqual([{ last4: '9999', type: 'debit', holder: 'ANA', lastSeen: '2026-10-01' }])
   })

@@ -28,9 +28,9 @@ const data: CardsData = {
   accounts: [{ id: 'a1', name: 'Cuenta de ejemplo', owner: 'JUAN' }],
   cards: [{ last4: '1234', type: 'credit', holder: 'JUAN', accountId: 'a1' }],
   cycles: [
-    { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15' },
-    { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-10-15' },
-    { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-11-16' },
+    { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+    { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-10-15', month: '2026-10' },
+    { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-11-16', month: '2026-11' },
   ],
 }
 

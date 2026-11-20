@@ -131,9 +131,9 @@ describe('buildBalance fixed expenses', () => {
 
 describe('buildBalance cards', () => {
   const cyc: CardsData['cycles'] = [
-    { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15' },
-    { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-11-03' },
-    { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-12-03' },
+    { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+    { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-11-03', month: '2026-10' },
+    { accountId: 'a1', closingDate: '2026-11-05', dueDate: '2026-12-03', month: '2026-11' },
   ]
   const list = [
     expense({ amount: 1000, purchaseDate: new Date('2026-09-20T15:00:00Z') }), // period closing Oct 5
@@ -149,8 +149,8 @@ describe('buildBalance cards', () => {
 
   it('uses the 14 day estimate when the due date is missing', () => {
     const noDue = [
-      { accountId: 'a1', closingDate: '2026-09-05', dueDate: null },
-      { accountId: 'a1', closingDate: '2026-10-20', dueDate: null },
+      { accountId: 'a1', closingDate: '2026-09-05', dueDate: null, month: '2026-09' },
+      { accountId: 'a1', closingDate: '2026-10-20', dueDate: null, month: '2026-10' },
     ]
     const b = run({}, [expense({ amount: 700, purchaseDate: new Date('2026-10-10T15:00:00Z') })], noDue)
     expect(b.cardsTotal).toBe(700) // Oct 20 + 14 days = Nov 3
@@ -158,8 +158,8 @@ describe('buildBalance cards', () => {
 
   it('a statement that closes in December and falls due in January belongs to January', () => {
     const c = [
-      { accountId: 'a1', closingDate: '2026-11-28', dueDate: null },
-      { accountId: 'a1', closingDate: '2026-12-28', dueDate: null },
+      { accountId: 'a1', closingDate: '2026-11-28', dueDate: null, month: '2026-11' },
+      { accountId: 'a1', closingDate: '2026-12-28', dueDate: null, month: '2026-12' },
     ]
     const l = [expense({ amount: 300, purchaseDate: new Date('2026-12-10T15:00:00Z') })]
     expect(run({ month: '2027-01' }, l, c).cardsTotal).toBe(300)

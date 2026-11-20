@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   entriesOf,
   expenseToUncategorized,
@@ -112,7 +112,7 @@ describe('monthDoc', () => {
       cards: {
         accounts: { a1: { name: 'Visa', owner: 'Ana' } },
         cards: { '1234_credit': { last4: '1234', type: 'credit', holder: 'ANA', accountId: 'a1' } },
-        cycles: { 'a1_2026-10-23': { accountId: 'a1', closingDate: '2026-10-23', dueDate: null } },
+        cycles: { 'a1_2026-10-23': { accountId: 'a1', closingDate: '2026-10-23', dueDate: null, month: '2026-10' } },
         seenCards: { '1234_credit': { last4: '1234', type: 'credit', holder: 'ANA', lastSeen: '2026-10-30' } },
       },
       categories: { items: { c1: { name: 'Super', color: '#fff', archived: false } } },
@@ -124,7 +124,7 @@ describe('monthDoc', () => {
       cards: {
         accounts: [{ id: 'a1', name: 'Visa', owner: 'Ana' }],
         cards: [{ last4: '1234', type: 'credit', holder: 'ANA', accountId: 'a1' }],
-        cycles: [{ accountId: 'a1', closingDate: '2026-10-23', dueDate: null }],
+        cycles: [{ accountId: 'a1', closingDate: '2026-10-23', dueDate: null, month: '2026-10' }],
       },
       seenCards: [{ last4: '1234', type: 'credit', holder: 'ANA', lastSeen: '2026-10-30' }],
       categories: [{ id: 'c1', name: 'Super', color: '#fff', archived: false }],
@@ -132,6 +132,26 @@ describe('monthDoc', () => {
       merchants: [{ key: 'shop', merchant: 'SHOP', categoryId: 'c1' }],
       months: [],
     })
+  })
+
+  it('toAppConfig reads the month of each cycle', () => {
+    const config = toAppConfig({
+      cards: { cycles: { 'a_2026-10-01': { accountId: 'a', closingDate: '2026-10-01', dueDate: null, month: '2026-09' } } },
+    })
+    expect(config.cards.cycles[0].month).toBe('2026-09')
+  })
+
+  it('toAppConfig falls back to the closing month and warns for a cycle without month', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const config = toAppConfig({
+        cards: { cycles: { 'a_2026-10-01': { accountId: 'a', closingDate: '2026-10-01', dueDate: null } } },
+      })
+      expect(config.cards.cycles[0].month).toBe('2026-10')
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('toAppConfig gives a nameless category or fixed type an empty name', () => {

@@ -1,7 +1,7 @@
 import type { SeenCard } from '@/data/types'
 import { parseDisplayDate } from '@/lib/dates'
 import { cardKey } from './types'
-import type { Account, Card, DetectedCard, NewCycle } from './types'
+import type { Account, Card, DetectedCard, ParsedCycle } from './types'
 
 /**
  * Cards that still need an account: seen cards that have no stored card, plus stored cards whose
@@ -31,8 +31,8 @@ const DATE_SHAPE = /^\d{1,2}\/\d{1,2}\/\d{4}$/
 export function parseCyclesText(
   text: string,
   existingClosingDates: string[],
-): { cycles: NewCycle[]; errors: CycleLineError[] } {
-  const cycles: NewCycle[] = []
+): { cycles: ParsedCycle[]; errors: CycleLineError[] } {
+  const cycles: ParsedCycle[] = []
   const errors: CycleLineError[] = []
   const stored = new Set(existingClosingDates)
   const seen = new Set<string>()

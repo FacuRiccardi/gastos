@@ -5,7 +5,7 @@ import { groupMonths, homeMonths, offeredMonths } from './monthsFor'
 const cardsWith = (closings: Record<string, string[]>): CardsData => ({
   accounts: Object.keys(closings).map((id) => ({ id, name: id, owner: 'Ana' })),
   cards: Object.keys(closings).map((id, i) => ({ last4: String(1000 + i), type: 'credit' as const, holder: 'ANA', accountId: id })),
-  cycles: Object.entries(closings).flatMap(([accountId, dates]) => dates.map((closingDate) => ({ accountId, closingDate, dueDate: null }))),
+  cycles: Object.entries(closings).flatMap(([accountId, dates]) => dates.map((closingDate) => ({ accountId, closingDate, dueDate: null, month: closingDate.slice(0, 7) }))),
 })
 
 const base = { A: ['2026-09-23', '2026-10-23'], B: ['2026-09-25', '2026-10-25'] }

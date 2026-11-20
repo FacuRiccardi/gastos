@@ -69,11 +69,15 @@ export function toAppConfig(raw: RawConfig): AppConfig {
       holder: d.holder as string,
       accountId: d.accountId as string,
     })),
-    cycles: byKey(mapOf(cards.cycles)).map(([, d]) => ({
-      accountId: d.accountId as string,
-      closingDate: d.closingDate as string,
-      dueDate: (d.dueDate as string | null | undefined) ?? null,
-    })),
+    cycles: byKey(mapOf(cards.cycles)).map(([key, d]) => {
+      const closingDate = d.closingDate as string
+      let month = d.month as string | undefined
+      if (typeof month !== 'string') {
+        month = closingDate.slice(0, 7)
+        console.warn(`Cycle ${key} has no month; using its closing month ${month}`)
+      }
+      return { accountId: d.accountId as string, closingDate, dueDate: (d.dueDate as string | null | undefined) ?? null, month }
+    }),
   }
   const seenCards = byKey(mapOf(cards.seenCards)).map(
     ([, d]): SeenCard => ({ last4: d.last4 as string, type: d.type as SeenCard['type'], holder: d.holder as string, lastSeen: d.lastSeen as string }),

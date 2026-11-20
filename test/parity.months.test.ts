@@ -51,7 +51,7 @@ function loadOld(dump: Dump) {
   const cards: CardsData = {
     accounts: read('accounts').map(({ id, data: d }) => ({ id, name: d.name, owner: d.owner })),
     cards: read('cards').map(({ data: d }) => ({ last4: d.last4, type: d.type, holder: d.holder, accountId: d.accountId })),
-    cycles: read('cycles').map(({ data: d }) => ({ accountId: d.accountId, closingDate: d.closingDate, dueDate: d.dueDate ?? null })),
+    cycles: read('cycles').map(({ data: d }) => ({ accountId: d.accountId, closingDate: d.closingDate, dueDate: d.dueDate ?? null, month: d.closingDate.slice(0, 7) })),
   };
   const categories: Category[] = read('categories')
     .map(({ id, data: d }) => ({ id, name: d.name, color: d.color, archived: d.archived ?? false }))

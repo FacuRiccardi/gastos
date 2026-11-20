@@ -87,7 +87,7 @@ export function CyclesSection({
       return
     }
     if (parsed.length === 0) return
-    if (await guardedBulk(() => api.addCycles(account.id, parsed))) setBulk('')
+    if (await guardedBulk(() => api.addCycles(account.id, parsed.map((c) => ({ ...c, month: c.closingDate.slice(0, 7) }))))) setBulk('')
   }
 
   const id = (name: string) => `${name}-${account.id}`
