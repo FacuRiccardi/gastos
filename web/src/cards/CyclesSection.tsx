@@ -138,42 +138,42 @@ export function CyclesSection({
           {s.deleteSelected(chosen.length)}
         </Button>
         <div className="max-h-[19rem] overflow-y-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-8">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  aria-label={s.selectAllCycles}
-                  checked={allShownChosen}
-                  onChange={toggleAllShown}
-                />
-              </TableHead>
-              <TableHead>{s.closingColumn}</TableHead>
-              <TableHead>{s.dueColumn}</TableHead>
-              <TableHead>{s.monthColumn}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.map((c) => (
-              <TableRow key={c.closingDate}>
-                <TableCell>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8">
                   <input
                     type="checkbox"
                     className="size-4 accent-primary"
-                    aria-label={s.selectCycleAria(formatCalendarDate(c.closingDate))}
-                    checked={chosen.includes(c.closingDate)}
-                    onChange={() => toggle(c.closingDate)}
+                    aria-label={s.selectAllCycles}
+                    checked={allShownChosen}
+                    onChange={toggleAllShown}
                   />
-                </TableCell>
-                <TableCell>{formatCalendarDate(c.closingDate)}</TableCell>
-                <TableCell>{c.dueDate ? formatCalendarDate(c.dueDate) : s.noDueDate}</TableCell>
-                <TableCell>{strings.gastos.monthLabel(c.month)}</TableCell>
+                </TableHead>
+                <TableHead>{s.closingColumn}</TableHead>
+                <TableHead>{s.dueColumn}</TableHead>
+                <TableHead>{s.monthColumn}</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {shown.map((c) => (
+                <TableRow key={c.closingDate}>
+                  <TableCell>
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      aria-label={s.selectCycleAria(formatCalendarDate(c.closingDate))}
+                      checked={chosen.includes(c.closingDate)}
+                      onChange={() => toggle(c.closingDate)}
+                    />
+                  </TableCell>
+                  <TableCell>{formatCalendarDate(c.closingDate)}</TableCell>
+                  <TableCell>{c.dueDate ? formatCalendarDate(c.dueDate) : s.noDueDate}</TableCell>
+                  <TableCell>{strings.gastos.monthLabel(c.month)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
         {own.length > visible && (
           <Button variant="outline" size="sm" className="mt-2" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
@@ -232,50 +232,50 @@ export function CyclesSection({
         <div className="grid gap-3">
           <h4 className="text-sm font-medium">{s.previewHeading(account.name)}</h4>
           <div className="max-h-[19rem] overflow-y-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{s.closingColumn}</TableHead>
-                <TableHead>{s.dueColumn}</TableHead>
-                <TableHead>{s.monthColumn}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {preview.map(({ cycle, proposed }) => {
-                const closing = formatCalendarDate(cycle.closingDate)
-                const error = monthErrors[cycle.closingDate]
-                return (
-                  <TableRow key={cycle.closingDate}>
-                    <TableCell>{closing}</TableCell>
-                    <TableCell>{cycle.dueDate ? formatCalendarDate(cycle.dueDate) : s.noDueDate}</TableCell>
-                    <TableCell>
-                      <select
-                        aria-label={s.monthAria(closing)}
-                        disabled={pendingBulk}
-                        aria-invalid={error ? true : undefined}
-                        value={cycle.month}
-                        onChange={(e) => setMonth(cycle.closingDate, e.target.value)}
-                        className="h-8 max-sm:h-11 rounded-lg border border-input bg-transparent px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm dark:bg-input/30"
-                      >
-                        {monthChoices(proposed).map((m) => (
-                          <option key={m} value={m}>
-                            {strings.gastos.monthLabel(m)}
-                          </option>
-                        ))}
-                      </select>
-                      {error && (
-                        <p className="mt-1 text-sm text-destructive">
-                          {error === 'duplicateMonth'
-                            ? s.cycleMonthErrors.duplicateMonth(strings.gastos.monthLabel(cycle.month).toLowerCase())
-                            : s.cycleMonthErrors.monthOrder}
-                        </p>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{s.closingColumn}</TableHead>
+                  <TableHead>{s.dueColumn}</TableHead>
+                  <TableHead>{s.monthColumn}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {preview.map(({ cycle, proposed }) => {
+                  const closing = formatCalendarDate(cycle.closingDate)
+                  const error = monthErrors[cycle.closingDate]
+                  return (
+                    <TableRow key={cycle.closingDate}>
+                      <TableCell>{closing}</TableCell>
+                      <TableCell>{cycle.dueDate ? formatCalendarDate(cycle.dueDate) : s.noDueDate}</TableCell>
+                      <TableCell>
+                        <select
+                          aria-label={s.monthAria(closing)}
+                          disabled={pendingBulk}
+                          aria-invalid={error ? true : undefined}
+                          value={cycle.month}
+                          onChange={(e) => setMonth(cycle.closingDate, e.target.value)}
+                          className="h-8 max-sm:h-11 rounded-lg border border-input bg-transparent px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm dark:bg-input/30"
+                        >
+                          {monthChoices(proposed).map((m) => (
+                            <option key={m} value={m}>
+                              {strings.gastos.monthLabel(m)}
+                            </option>
+                          ))}
+                        </select>
+                        {error && (
+                          <p className="mt-1 text-sm text-destructive">
+                            {error === 'duplicateMonth'
+                              ? s.cycleMonthErrors.duplicateMonth(strings.gastos.monthLabel(cycle.month).toLowerCase())
+                              : s.cycleMonthErrors.monthOrder}
+                          </p>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => {

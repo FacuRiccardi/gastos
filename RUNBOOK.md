@@ -290,6 +290,7 @@ Todo desde la raíz del repo, en PowerShell.
      Remove-Item Env:FIRESTORE_EMULATOR_HOST
      ```
      La primera imprime `Wrote N closing(s).` y la segunda `Wrote 0 closings (all of them already have a month).`
+   - Comprobación rápida en la web contra el emulador: en la terminal B, `npm run dev:web`, abrir la URL que imprime, ingresar con una cuenta del hogar (el seed las crea en el emulador de Auth) y abrir **Gastos → Septiembre 2026**: debe mostrar BBVA Facu 28/08–01/10. Cerrar `dev:web` con Ctrl+C.
    - Cerrar los emuladores con Ctrl+C en la terminal A (guardan su estado en `emulator-state/`; el próximo `dev:seed` lo pisa).
 3. **Producción: ensayo sin escribir.**
    ```powershell
@@ -305,15 +306,22 @@ Todo desde la raíz del repo, en PowerShell.
    La primera imprime `Wrote N closing(s).` y la segunda tiene que imprimir `Wrote 0 closings (all of them already have a month).`
 5. **Desplegar la web.**
    ```powershell
-   npm run web:deploy
+   npm run web:deploy -- --project <project-id>
    ```
-   (Si `firebase` no sabe el proyecto, agregar `-- --project <project-id>`.) Si alguien cargó cortes con la web vieja entre el paso 4 y este, esos quedaron sin mes: volver a correr el paso 4 (solo completa los que faltan).
+   Si alguien cargó cortes con la web vieja entre el paso 4 y este, esos quedaron sin mes: volver a correr el paso 4 (solo completa los que faltan).
 6. **Verificación en la app.** Recargar con Ctrl+F5 y abrir la consola del navegador (F12):
    - **Inicio** muestra el período de noviembre: BBVA Mai 23/10–19/11 y BBVA Facu 30/10–26/11, mientras no haya pasado el corte de Facu del 26/11.
    - **Gastos → Septiembre 2026** muestra BBVA Facu 28/08–01/10 (el corte del 01/10 es el resumen de septiembre).
-   - **Tarjetas → cargar cortes**: pegar una línea de prueba para una cuenta y mirar la vista previa; propone el mes siguiente al del último corte. No hace falta guardar (Cancelar).
+   - **Tarjetas**: en *BBVA Mai → Cargar varias fechas de corte*, pegar `24/12/2026` y mirar la vista previa: debe proponer "Diciembre 2026". Después **Cancelar** (no guardar la línea de prueba).
    - La consola no muestra avisos del tipo `Cycle ... has no month`.
-7. **Vuelta atrás.** El campo `month` extra no molesta a la web vieja (elige los campos uno por uno), así que volver atrás es seguro en cualquier momento: `git switch main`, ir al commit anterior al merge (`git switch --detach <commit-anterior>`) y `npm run web:deploy`. No hace falta borrar los `month`. Si un mes quedó mal asignado, se corrige borrando ese corte en *Tarjetas* y volviendo a cargarlo con el mes correcto en la vista previa (la app todavía no edita el mes de un corte guardado).
+7. **Vuelta atrás.** El campo `month` extra no molesta a la web vieja (elige los campos uno por uno), así que volver atrás es seguro en cualquier momento: elegir el commit anterior al merge y desplegarlo, y volver a `main`:
+   ```powershell
+   git log --oneline -5
+   git switch --detach <commit-anterior-al-merge>
+   npm run web:deploy -- --project <project-id>
+   git switch main
+   ```
+   (Si el merge fue fast-forward, ese commit es `d9753b0`; si hubo commit de merge, es su primer padre.) No hace falta borrar los `month`. Los cortes que se carguen mientras la web vieja esté en línea quedan sin mes: después de volver a desplegar hacia adelante, repetir el paso 4 (`npm run cycles:months` en ensayo y luego `-- --write`). Si un mes quedó mal asignado, se corrige borrando ese corte en *Tarjetas* y volviendo a cargarlo con el mes correcto en la vista previa (la app todavía no edita el mes de un corte guardado).
 8. **Limpieza.** Sacar la variable de la sesión:
    ```powershell
    Remove-Item Env:GCP_PROJECT_ID
