@@ -18,8 +18,12 @@ function setup(list: Cycle[] = cycles) {
     addCycles: vi.fn().mockResolvedValue(undefined),
     deleteCycle: vi.fn().mockResolvedValue(undefined),
   }
-  render(<CyclesSection account={account} cycles={list} api={api} />)
-  return { api, user: userEvent.setup() }
+  const { rerender } = render(<CyclesSection account={account} cycles={list} api={api} />)
+  return {
+    api,
+    user: userEvent.setup(),
+    rerenderWith: (next: Cycle[]) => rerender(<CyclesSection account={account} cycles={next} api={api} />),
+  }
 }
 
 type User = ReturnType<typeof userEvent.setup>
@@ -73,11 +77,105 @@ describe('CyclesSection', () => {
     await openBulk(user)
     await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026 15/04/2026{Enter}05/05/2026')
     await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    await user.click(await screen.findByRole('button', { name: s.save }))
     expect(api.addCycles).toHaveBeenCalledTimes(1)
     expect(api.addCycles).toHaveBeenCalledWith('acc1', [
       { closingDate: '2026-04-05', dueDate: '2026-04-15', month: '2026-04' },
       { closingDate: '2026-05-05', dueDate: null, month: '2026-05' },
     ])
+  })
+
+  it('shows a preview with the proposed month instead of saving right away', async () => {
+    const { api, user } = setup()
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026 15/04/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    expect(api.addCycles).not.toHaveBeenCalled()
+    expect(screen.getByText(s.previewHeading(account.name))).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: s.monthAria('05/04/2026') })).toHaveDisplayValue(
+      strings.gastos.monthLabel('2026-04'),
+    )
+  })
+
+  it('saves the cycles with the chosen month', async () => {
+    const { api, user } = setup()
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026 15/04/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    await user.selectOptions(screen.getByRole('combobox', { name: s.monthAria('05/04/2026') }), '2026-05')
+    await user.click(screen.getByRole('button', { name: s.save }))
+    expect(api.addCycles).toHaveBeenCalledTimes(1)
+    expect(api.addCycles).toHaveBeenCalledWith('acc1', [
+      { closingDate: '2026-04-05', dueDate: '2026-04-15', month: '2026-05' },
+    ])
+    await waitFor(() => expect(screen.queryByText(s.previewHeading(account.name))).not.toBeInTheDocument())
+    expect(screen.getByLabelText(s.bulkLabel)).toHaveValue('')
+  })
+
+  it('cancel closes the preview without saving and keeps the text', async () => {
+    const { api, user } = setup()
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026 15/04/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    await user.click(screen.getByRole('button', { name: s.cancel }))
+    expect(screen.queryByText(s.previewHeading(account.name))).not.toBeInTheDocument()
+    expect(screen.getByLabelText(s.bulkLabel)).toHaveValue('05/04/2026 15/04/2026')
+    expect(api.addCycles).not.toHaveBeenCalled()
+  })
+
+  it('two rows with the same month show the error and disable save', async () => {
+    const { api, user } = setup()
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026{Enter}05/05/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    const second = screen.getByRole('combobox', { name: s.monthAria('05/05/2026') })
+    await user.selectOptions(second, '2026-04')
+    const text = s.cycleMonthErrors.duplicateMonth(strings.gastos.monthLabel('2026-04').toLowerCase())
+    expect(screen.getAllByText(text)).toHaveLength(2)
+    expect(screen.getByRole('button', { name: s.save })).toBeDisabled()
+    await user.selectOptions(second, '2026-05')
+    expect(screen.queryByText(text)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: s.save })).toBeEnabled()
+    expect(api.addCycles).not.toHaveBeenCalled()
+  })
+
+  it('a month out of order shows its error and disables save', async () => {
+    const { user } = setup([
+      { accountId: 'acc1', closingDate: '2026-03-05', dueDate: null, month: '2026-06' },
+      { accountId: 'acc1', closingDate: '2026-05-05', dueDate: null, month: '2026-07' },
+    ])
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    await user.selectOptions(screen.getByRole('combobox', { name: s.monthAria('05/04/2026') }), '2026-08')
+    expect(screen.getByText(s.cycleMonthErrors.monthOrder)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: s.save })).toBeDisabled()
+  })
+
+  it('after deleting a closing, loading it again proposes and saves the new month', async () => {
+    const both: Cycle[] = [
+      { accountId: 'acc1', closingDate: '2026-03-05', dueDate: null, month: '2026-03' },
+      { accountId: 'acc1', closingDate: '2026-04-05', dueDate: null, month: '2026-04' },
+    ]
+    const { api, user, rerenderWith } = setup(both)
+    rerenderWith([both[0]])
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    const select = screen.getByRole('combobox', { name: s.monthAria('05/04/2026') })
+    expect(select).toHaveDisplayValue(strings.gastos.monthLabel('2026-04'))
+    await user.selectOptions(select, '2026-05')
+    await user.click(screen.getByRole('button', { name: s.save }))
+    expect(api.addCycles).toHaveBeenCalledWith('acc1', [{ closingDate: '2026-04-05', dueDate: null, month: '2026-05' }])
+  })
+
+  it('the list shows the month of each stored closing', async () => {
+    const { user } = setup()
+    await openList(user)
+    expect(screen.getByRole('columnheader', { name: s.monthColumn })).toBeInTheDocument()
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent(strings.gastos.monthLabel('2026-03'))
+    expect(rows[1]).toHaveTextContent(strings.gastos.monthLabel('2026-02'))
   })
 
   it('bulk: one invalid line lists the invalid lines and writes nothing', async () => {
@@ -110,6 +208,7 @@ describe('CyclesSection', () => {
     await openBulk(user)
     await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026')
     await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    await user.click(await screen.findByRole('button', { name: s.save }))
     expect(await screen.findByRole('alert')).toHaveTextContent(s.apiError)
   })
 

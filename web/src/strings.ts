@@ -327,6 +327,7 @@ export const strings = {
     noCycles: 'Todavía no cargaste fechas para esta cuenta.',
     closingColumn: 'Corte',
     dueColumn: 'Vencimiento',
+    monthColumn: 'Mes',
     noDueDate: '—',
     closingLabel: 'Fecha de corte',
     dueLabel: 'Fecha de vencimiento (opcional)',
@@ -343,6 +344,8 @@ export const strings = {
     bulkLabel: 'Una por línea: corte y vencimiento',
     bulkHint: 'Formato dd/mm/aaaa dd/mm/aaaa. El vencimiento es opcional.',
     loadSeveral: 'Cargar fechas',
+    previewHeading: (account: string) => `Cortes a agregar — ${account}`,
+    monthAria: (closing: string) => `Mes del corte ${closing}`,
     lineLabel: (line: number) => `Línea ${line}:`,
     bulkFailed: 'No se cargó nada. Corregí estas líneas:',
     cycleErrors: {
@@ -351,6 +354,10 @@ export const strings = {
       dueBeforeClosing: 'el vencimiento no puede ser anterior al corte.',
       duplicateInText: 'ese corte está repetido en la lista.',
       duplicateStored: 'ya cargaste una fecha con ese corte.',
+    },
+    cycleMonthErrors: {
+      duplicateMonth: (month: string) => `ya hay un corte de ${month}.`,
+      monthOrder: 'el mes no sigue el orden de las fechas.',
     },
   },
 } as const

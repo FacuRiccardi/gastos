@@ -28,12 +28,16 @@ import { strings } from '@/strings'
 import type { CardsApi } from './cardsApi'
 import { Disclosure } from './Disclosure'
 import { parseCyclesText, type CycleLineError } from './cardLogic'
+import { cycleMonthErrors, monthChoices, proposeCycleMonths } from './cycleMonths'
 import { usePending, type Run } from './usePending'
-import type { Account, Cycle } from './types'
+import type { Account, Cycle, NewCycle } from './types'
 
 const s = strings.cards
 
 const PAGE_SIZE = 12 // closing dates loaded at a time, newest first
+
+// A closing waiting to be saved, with the month first proposed for it (its select choices stay fixed).
+type PreviewRow = { cycle: NewCycle; proposed: string }
 
 type Problem = { kind: 'lines'; errors: CycleLineError[]; bulk: boolean } | { kind: 'api' } | null
 
@@ -52,6 +56,7 @@ export function CyclesSection({
   const [problem, setProblem] = useState<Problem>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
+  const [preview, setPreview] = useState<PreviewRow[] | null>(null)
 
   const own = cycles
     .filter((c) => c.accountId === account.id)
@@ -78,7 +83,7 @@ export function CyclesSection({
   const [pendingBulk, guardedBulk] = usePending(run)
   const [pendingDelete, guardedDelete] = usePending(run)
 
-  async function submitBulk(e: FormEvent) {
+  function submitBulk(e: FormEvent) {
     e.preventDefault()
     setProblem(null)
     const { cycles: parsed, errors } = parseCyclesText(bulk, storedDates)
@@ -87,8 +92,28 @@ export function CyclesSection({
       return
     }
     if (parsed.length === 0) return
-    if (await guardedBulk(() => api.addCycles(account.id, parsed.map((c) => ({ ...c, month: c.closingDate.slice(0, 7) }))))) setBulk('')
+    setPreview(proposeCycleMonths(own, parsed).map((cycle) => ({ cycle, proposed: cycle.month })))
   }
+
+  async function savePreview() {
+    if (!preview) return
+    if (await guardedBulk(() => api.addCycles(account.id, preview.map((p) => p.cycle)))) {
+      setPreview(null)
+      setBulk('')
+    }
+  }
+
+  const monthErrors = preview
+    ? cycleMonthErrors(
+        own,
+        preview.map((p) => p.cycle),
+      )
+    : {}
+  const hasMonthErrors = Object.keys(monthErrors).length > 0
+  const setMonth = (closingDate: string, month: string) =>
+    setPreview((rows) =>
+      rows ? rows.map((p) => (p.cycle.closingDate === closingDate ? { ...p, cycle: { ...p.cycle, month } } : p)) : rows,
+    )
 
   const id = (name: string) => `${name}-${account.id}`
 
@@ -126,6 +151,7 @@ export function CyclesSection({
               </TableHead>
               <TableHead>{s.closingColumn}</TableHead>
               <TableHead>{s.dueColumn}</TableHead>
+              <TableHead>{s.monthColumn}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -142,6 +168,7 @@ export function CyclesSection({
                 </TableCell>
                 <TableCell>{formatCalendarDate(c.closingDate)}</TableCell>
                 <TableCell>{c.dueDate ? formatCalendarDate(c.dueDate) : s.noDueDate}</TableCell>
+                <TableCell>{strings.gastos.monthLabel(c.month)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -200,23 +227,80 @@ export function CyclesSection({
       )}
 
       <Disclosure title={s.loadSeveralHeading}>
-      <form onSubmit={submitBulk} className="grid gap-3 sm:max-w-md" aria-label={s.loadSeveralHeading}>
-        <div className="grid gap-2">
-          <div className="flex items-center gap-1">
-            <Label htmlFor={id('bulk')}>{s.bulkLabel}</Label>
-            <InfoTip text={s.bulkHint} label={strings.moreInfo} />
+      {preview ? (
+        <div className="grid gap-3">
+          <h4 className="text-sm font-medium">{s.previewHeading(account.name)}</h4>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{s.closingColumn}</TableHead>
+                <TableHead>{s.dueColumn}</TableHead>
+                <TableHead>{s.monthColumn}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {preview.map(({ cycle, proposed }) => {
+                const closing = formatCalendarDate(cycle.closingDate)
+                const error = monthErrors[cycle.closingDate]
+                return (
+                  <TableRow key={cycle.closingDate}>
+                    <TableCell>{closing}</TableCell>
+                    <TableCell>{cycle.dueDate ? formatCalendarDate(cycle.dueDate) : s.noDueDate}</TableCell>
+                    <TableCell>
+                      <select
+                        aria-label={s.monthAria(closing)}
+                        aria-invalid={error ? true : undefined}
+                        value={cycle.month}
+                        onChange={(e) => setMonth(cycle.closingDate, e.target.value)}
+                        className="h-8 max-sm:h-11 rounded-lg border border-input bg-transparent px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm dark:bg-input/30"
+                      >
+                        {monthChoices(proposed).map((m) => (
+                          <option key={m} value={m}>
+                            {strings.gastos.monthLabel(m)}
+                          </option>
+                        ))}
+                      </select>
+                      {error && (
+                        <p className="mt-1 text-sm text-destructive">
+                          {error === 'duplicateMonth'
+                            ? s.cycleMonthErrors.duplicateMonth(strings.gastos.monthLabel(cycle.month).toLowerCase())
+                            : s.cycleMonthErrors.monthOrder}
+                        </p>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setPreview(null)} disabled={pendingBulk}>
+              {s.cancel}
+            </Button>
+            <Button onClick={savePreview} disabled={hasMonthErrors || pendingBulk}>
+              {s.save}
+            </Button>
           </div>
-          <Textarea
-            id={id('bulk')}
-            value={bulk}
-            placeholder="05/03/2026 15/03/2026"
-            onChange={(e) => setBulk(e.target.value)}
-          />
         </div>
-        <Button type="submit" className="justify-self-start" disabled={pendingBulk}>
-          {s.loadSeveral}
-        </Button>
-      </form>
+      ) : (
+        <form onSubmit={submitBulk} className="grid gap-3 sm:max-w-md" aria-label={s.loadSeveralHeading}>
+          <div className="grid gap-2">
+            <div className="flex items-center gap-1">
+              <Label htmlFor={id('bulk')}>{s.bulkLabel}</Label>
+              <InfoTip text={s.bulkHint} label={strings.moreInfo} />
+            </div>
+            <Textarea
+              id={id('bulk')}
+              value={bulk}
+              placeholder="05/03/2026 15/03/2026"
+              onChange={(e) => setBulk(e.target.value)}
+            />
+          </div>
+          <Button type="submit" className="justify-self-start" disabled={pendingBulk}>
+            {s.loadSeveral}
+          </Button>
+        </form>
+      )}
       </Disclosure>
     </div>
   )
