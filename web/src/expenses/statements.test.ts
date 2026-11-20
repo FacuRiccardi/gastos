@@ -4,33 +4,48 @@ import type { Expense } from '@/lib/expense'
 import { buildAccountViews, buildPeriods, computeTotalToPay, defaultMonth, periodTabId, tabIdFor } from './statements'
 
 const CLOSINGS = ['2026-09-15', '2026-10-15', '2026-11-15']
+// Closings whose month is the month of their date.
+const dated = (dates: string[]) => dates.map((closingDate) => ({ closingDate, month: closingDate.slice(0, 7) }))
 
 describe('buildPeriods', () => {
   it('builds consecutive periods newest first', () => {
-    expect(buildPeriods(CLOSINGS)).toEqual([
-      { start: '2026-10-16', end: '2026-11-15' },
-      { start: '2026-09-16', end: '2026-10-15' },
+    expect(buildPeriods(dated(CLOSINGS))).toEqual([
+      { start: '2026-10-16', end: '2026-11-15', month: '2026-11' },
+      { start: '2026-09-16', end: '2026-10-15', month: '2026-10' },
+    ])
+  })
+
+  it('takes the month from the closing cycle', () => {
+    expect(
+      buildPeriods([
+        { closingDate: '2026-08-27', month: '2026-08' },
+        { closingDate: '2026-10-01', month: '2026-09' },
+        { closingDate: '2026-10-29', month: '2026-10' },
+      ]),
+    ).toEqual([
+      { start: '2026-10-02', end: '2026-10-29', month: '2026-10' },
+      { start: '2026-08-28', end: '2026-10-01', month: '2026-09' },
     ])
   })
 
   it('sorts unsorted input and ignores repeats', () => {
-    expect(buildPeriods(['2026-11-15', '2026-09-15', '2026-10-15', '2026-10-15'])).toEqual(buildPeriods(CLOSINGS))
+    expect(buildPeriods(dated(['2026-11-15', '2026-09-15', '2026-10-15', '2026-10-15']))).toEqual(buildPeriods(dated(CLOSINGS)))
   })
 
   it('returns no periods with fewer than two dates', () => {
     expect(buildPeriods([])).toEqual([])
-    expect(buildPeriods(['2026-10-15'])).toEqual([])
-    expect(buildPeriods(['2026-10-15', '2026-10-15'])).toEqual([])
+    expect(buildPeriods(dated(['2026-10-15']))).toEqual([])
+    expect(buildPeriods(dated(['2026-10-15', '2026-10-15']))).toEqual([])
   })
 
   it('a period crosses the year end', () => {
-    expect(buildPeriods(['2025-12-15', '2026-01-15'])).toEqual([{ start: '2025-12-16', end: '2026-01-15' }])
+    expect(buildPeriods(dated(['2025-12-15', '2026-01-15']))).toEqual([{ start: '2025-12-16', end: '2026-01-15', month: '2026-01' }])
   })
 })
 
 describe('periodTabId', () => {
   it('is derived from the closing day', () => {
-    expect(periodTabId({ start: '2026-10-16', end: '2026-11-15' })).toBe('period:2026-11-15')
+    expect(periodTabId({ start: '2026-10-16', end: '2026-11-15', month: '2026-11' })).toBe('period:2026-11-15')
   })
 })
 
@@ -116,7 +131,7 @@ describe('buildAccountViews', () => {
     expect(view.tabs.map((t) => t.id)).toEqual(['open', 'period:2026-11-15', 'period:2026-10-15'])
     expect(tab(view, 'period:2026-11-15')!.cards[0].totals).toEqual({ ARS: 150 })
     expect(tab(view, 'open')!.cards[0].totals).toEqual({ ARS: 7 })
-    expect(view.latestPeriod).toEqual({ start: '2026-10-16', end: '2026-11-15' })
+    expect(view.latestPeriod).toEqual({ start: '2026-10-16', end: '2026-11-15', month: '2026-11' })
   })
 
   it('a purchase at 23:30 Buenos Aires on the closing day is in that period', () => {
@@ -270,10 +285,26 @@ describe('computeTotalToPay', () => {
     const result = computeTotalToPay(views)
     expect(result.totals).toEqual({ ARS: 140 })
     expect(result.included.map((i) => [i.account.name, i.period, i.totals])).toEqual([
-      ['Alfa', { start: '2026-10-16', end: '2026-11-15' }, { ARS: 100 }],
-      ['Beta', { start: '2026-10-21', end: '2026-11-20' }, { ARS: 40 }],
+      ['Alfa', { start: '2026-10-16', end: '2026-11-15', month: '2026-11' }, { ARS: 100 }],
+      ['Beta', { start: '2026-10-21', end: '2026-11-20', month: '2026-11' }, { ARS: 40 }],
     ])
     expect(result.excluded).toEqual([])
+  })
+
+  it('picks the period by its month', () => {
+    // the closing of Oct 1 belongs to September
+    const data = baseData({
+      cycles: [
+        { accountId: 'a1', closingDate: '2026-08-27', dueDate: null, month: '2026-08' },
+        { accountId: 'a1', closingDate: '2026-10-01', dueDate: null, month: '2026-09' },
+        { accountId: 'a1', closingDate: '2026-10-29', dueDate: null, month: '2026-10' },
+      ],
+    })
+    const views = buildAccountViews([at('2026-09-15', 100), at('2026-10-15', 7)], data)
+    const september = computeTotalToPay(views, '2026-09')
+    expect(september.totals).toEqual({ ARS: 100 })
+    expect(september.included[0].period).toEqual({ start: '2026-08-28', end: '2026-10-01', month: '2026-09' })
+    expect(computeTotalToPay(views, '2026-10').totals).toEqual({ ARS: 7 })
   })
 
   it('never uses the open tab', () => {

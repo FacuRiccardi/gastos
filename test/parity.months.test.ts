@@ -135,7 +135,7 @@ describe.skipIf(!existsSync(dumpPath))('parity between the old collections and t
 
   const closings = [...new Set(old.cards.cycles.map((c) => c.closingDate))].sort();
   const middles = old.cards.accounts.flatMap((a) =>
-    buildPeriods(old.cards.cycles.filter((c) => c.accountId === a.id).map((c) => c.closingDate)).map((p) => {
+    buildPeriods(old.cards.cycles.filter((c) => c.accountId === a.id)).map((p) => {
       const days = Math.round((Date.parse(p.end) - Date.parse(p.start)) / 86400000);
       return addDays(p.start, Math.floor(days / 2));
     }),

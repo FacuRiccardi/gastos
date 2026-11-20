@@ -52,8 +52,8 @@ describe('buildHomePeriods', () => {
     const { current } = build('2026-10-12')
     expect(current?.kind).toBe('current')
     expect(current?.accounts.map((a) => a.tab.period)).toEqual([
-      { start: '2026-10-11', end: '2026-11-10' },
-      { start: '2026-10-06', end: '2026-11-05' },
+      { start: '2026-10-11', end: '2026-11-10', month: '2026-11' },
+      { start: '2026-10-06', end: '2026-11-05', month: '2026-11' },
     ])
     expect(current?.total).toBe(370)
   })
@@ -133,8 +133,8 @@ describe('buildHomePeriods', () => {
     const { current, closed } = build('2026-11-07', data(), list)
     expect(current?.month).toBe('2026-11')
     expect(current?.accounts.map((a) => a.tab.period)).toEqual([
-      { start: '2026-10-11', end: '2026-11-10' },
-      { start: '2026-10-06', end: '2026-11-05' },
+      { start: '2026-10-11', end: '2026-11-10', month: '2026-11' },
+      { start: '2026-10-06', end: '2026-11-05', month: '2026-11' },
     ])
     expect(current?.total).toBe(370)
     // October (due Oct 15 and Oct 20) is long due: no closed group, and never a mix of October and November
@@ -167,24 +167,55 @@ describe('buildHomePeriods', () => {
 })
 
 describe('currentGroupMonth', () => {
+  // Closings whose month is the month of their date.
+  const dated = (...dates: string[]) => dates.map((closingDate) => ({ closingDate, month: closingDate.slice(0, 7) }))
+
   it('is the earliest closing month among the next closing of each account', () => {
     // the real case of Nov 20: one account closed Nov 19, the other closes Nov 26
-    expect(currentGroupMonth([['2026-10-22', '2026-11-19'], ['2026-10-29', '2026-11-26']], '2026-11-20')).toBe('2026-11')
-    expect(currentGroupMonth([['2026-11-19', '2026-12-17'], ['2026-11-26', '2026-12-24']], '2026-11-27')).toBe('2026-12')
+    expect(currentGroupMonth([dated('2026-10-22', '2026-11-19'), dated('2026-10-29', '2026-11-26')], '2026-11-20')).toBe('2026-11')
+    expect(currentGroupMonth([dated('2026-11-19', '2026-12-17'), dated('2026-11-26', '2026-12-24')], '2026-11-27')).toBe('2026-12')
   })
 
   it('counts a closing on today as still ahead', () => {
-    expect(currentGroupMonth([['2026-10-22', '2026-11-19']], '2026-11-19')).toBe('2026-11')
+    expect(currentGroupMonth([dated('2026-10-22', '2026-11-19')], '2026-11-19')).toBe('2026-11')
+  })
+
+  it('uses the stored month, not the closing date', () => {
+    expect(currentGroupMonth([[{ closingDate: '2026-08-27', month: '2026-08' }, { closingDate: '2026-10-01', month: '2026-09' }]], '2026-09-20')).toBe('2026-09')
   })
 
   it('is the month after the latest closing when every closing is behind, and today’s month without closings', () => {
-    expect(currentGroupMonth([['2026-10-22', '2026-11-19'], ['2026-11-26']], '2026-11-27')).toBe('2026-12')
+    expect(currentGroupMonth([dated('2026-10-22', '2026-11-19'), dated('2026-11-26')], '2026-11-27')).toBe('2026-12')
     expect(currentGroupMonth([[], []], '2026-11-27')).toBe('2026-11')
   })
 })
 
 describe('groupForMonth', () => {
   const views = buildAccountViews(purchases, data())
+
+  it('an early closing assigned to the previous month belongs to that month', () => {
+    // the closing of Oct 1 is the statement of September
+    const early = data({
+      accounts: [accounts[0]],
+      cards: [cards[0]],
+      cycles: [
+        { accountId: 'a1', closingDate: '2026-08-27', dueDate: null, month: '2026-08' },
+        { accountId: 'a1', closingDate: '2026-10-01', dueDate: null, month: '2026-09' },
+        { accountId: 'a1', closingDate: '2026-10-29', dueDate: null, month: '2026-10' },
+      ],
+    })
+    const list = [
+      expense({ amount: 10, purchaseDate: new Date('2026-09-15T15:00:00Z') }),
+      expense({ amount: 20, purchaseDate: new Date('2026-10-15T15:00:00Z') }),
+    ]
+    const earlyViews = buildAccountViews(list, early)
+    const september = groupForMonth(earlyViews, early.cycles, '2026-09', '2026-11-01')
+    expect(september?.accounts.map((a) => [a.tab.period, a.tab.count])).toEqual([[{ start: '2026-08-28', end: '2026-10-01', month: '2026-09' }, 1]])
+    expect(september?.total).toBe(10)
+    const october = groupForMonth(earlyViews, early.cycles, '2026-10', '2026-11-01')
+    expect(october?.accounts.map((a) => [a.tab.period, a.tab.count])).toEqual([[{ start: '2026-10-02', end: '2026-10-29', month: '2026-10' }, 1]])
+    expect(october?.total).toBe(20)
+  })
 
   it('picks, per account, the period whose closing date falls in the month', () => {
     const g = groupForMonth(views, cycles, '2026-10', '2026-10-12')

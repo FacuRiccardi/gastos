@@ -5,35 +5,45 @@ import { addDays, buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 
 // Statement periods of an account. Closing dates are `YYYY-MM-DD` strings; a period is
-// (previous closing, closing]: the closing day belongs to the period that ends on it.
+// (previous closing, closing]: the closing day belongs to the period that ends on it. The month of a period is
+// the stored `month` of the closing cycle it ends on, not the month of its closing date.
 
 export type MoneyTotals = Record<string, number>
 
-export type Period = { start: string; end: string }
+export type CycleDates = { closingDate: string; month: string }
+
+export type Period = { start: string; end: string; month: string }
 
 const sortedUnique = (closingDates: string[]) => [...new Set(closingDates)].sort()
 
-/** Periods between consecutive closings, newest first. Fewer than two distinct dates: none. */
-export function buildPeriods(closingDates: string[]): Period[] {
-  const dates = sortedUnique(closingDates)
+/** The cycles ordered by closing date, without repeated closing dates. */
+export function sortedCycles(cycles: CycleDates[]): CycleDates[] {
+  const byDate = new Map<string, CycleDates>()
+  for (const cycle of cycles) if (!byDate.has(cycle.closingDate)) byDate.set(cycle.closingDate, cycle)
+  return [...byDate.values()].sort((a, b) => a.closingDate.localeCompare(b.closingDate))
+}
+
+/** Periods between consecutive closings, newest first, each with the month of the closing it ends on. Fewer than two distinct dates: none. */
+export function buildPeriods(cycles: CycleDates[]): Period[] {
+  const sorted = sortedCycles(cycles)
   const periods: Period[] = []
-  for (let i = 1; i < dates.length; i++) {
-    periods.push({ start: addDays(dates[i - 1], 1), end: dates[i] })
+  for (let i = 1; i < sorted.length; i++) {
+    periods.push({ start: addDays(sorted[i - 1].closingDate, 1), end: sorted[i].closingDate, month: sorted[i].month })
   }
   return periods.reverse()
 }
 
 /**
- * The month of the group the home view shows as current, given the closing dates of each account. Periods are
- * grouped by the month they close in (as in Gastos), so it is the earliest month among the next closing (today or
+ * The month of the group the home view shows as current, given the closings of each account. Periods are grouped
+ * by the stored month of their closing (as in Gastos), so it is the earliest month among the next closing (today or
  * later) of each account: an account that already closed the month waits for the others. With every closing
- * behind, the month after the latest one; without closings, today's month.
+ * behind, the month after the latest stored one; without closings, today's month.
  */
-export function currentGroupMonth(closingsByAccount: string[][], today: string): string {
-  const next = closingsByAccount.flatMap((dates) => sortedUnique(dates).find((d) => d >= today) ?? [])
-  if (next.length > 0) return next.sort()[0].slice(0, 7)
-  const latest = closingsByAccount.flat().sort().pop()
-  return latest ? addMonths(latest.slice(0, 7), 1) : today.slice(0, 7)
+export function currentGroupMonth(cyclesByAccount: CycleDates[][], today: string): string {
+  const next = cyclesByAccount.flatMap((cycles) => sortedCycles(cycles).find((c) => c.closingDate >= today)?.month ?? [])
+  if (next.length > 0) return next.sort()[0]
+  const latest = cyclesByAccount.flat().map((c) => c.month).sort().pop()
+  return latest ? addMonths(latest, 1) : today.slice(0, 7)
 }
 
 export function periodTabId(period: Period): string {
@@ -85,8 +95,9 @@ export function buildAccountViews(expenses: Expense[], data: CardsData): Account
   return [...data.accounts]
     .sort((a, b) => a.name.localeCompare(b.name, 'es-AR'))
     .map((account) => {
-      const closingDates = data.cycles.filter((c) => c.accountId === account.id).map((c) => c.closingDate)
-      const periods = buildPeriods(closingDates)
+      const accountCycles = data.cycles.filter((c) => c.accountId === account.id)
+      const closingDates = accountCycles.map((c) => c.closingDate)
+      const periods = buildPeriods(accountCycles)
       const creditCards = data.cards
         .filter((c) => c.accountId === account.id && c.type === 'credit')
         .sort((a, b) => a.holder.localeCompare(b.holder, 'es-AR') || a.last4.localeCompare(b.last4))
@@ -143,7 +154,7 @@ export function defaultMonth(months: string[], today: string): string | null {
 }
 
 /**
- * Sum, over every account, of the period whose closing date falls in `month` ('YYYY-MM'). Without
+ * Sum, over every account, of the period whose closing cycle belongs to `month` ('YYYY-MM'). Without
  * a month, the latest period of each account is used. It never uses the "open" tab. Accounts with
  * no such period do not contribute and are reported.
  */
@@ -151,7 +162,7 @@ export function computeTotalToPay(views: AccountView[], month?: string | null): 
   const result: TotalToPayResult = { totals: {}, included: [], excluded: [] }
   for (const view of views) {
     const tab = month
-      ? view.tabs.find((t) => t.period && t.period.end.startsWith(month))
+      ? view.tabs.find((t) => t.period && t.period.month === month)
       : view.tabs.find((t) => view.latestPeriod && t.id === periodTabId(view.latestPeriod))
     if (!tab?.period) {
       result.excluded.push(view.account)

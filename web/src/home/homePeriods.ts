@@ -1,7 +1,7 @@
 import type { CardsData } from '@/cards/cardsApi'
 import type { Account } from '@/cards/types'
 import { dueDateOf } from '@/balance/balance'
-import { currentGroupMonth, type AccountView, type TabView } from '@/expenses/statements'
+import { currentGroupMonth, sortedCycles, type AccountView, type TabView } from '@/expenses/statements'
 import { addMonths } from '@/fixed/fixedApi'
 import { rateFor, type AppliedRate } from '@/balance/rateFor'
 import type { Rates } from '@/balance/ratesApi'
@@ -51,7 +51,7 @@ function makeGroup(kind: PeriodGroup['kind'], pending: PendingAccount[], month: 
 }
 
 /**
- * The periods the home view shows, grouped by the month they close in (the same rule as the month selector of Gastos):
+ * The periods the home view shows, grouped by the stored month of their closing (the same rule as the month selector of Gastos):
  * - current: the month of `currentGroupMonth`. Per account, its period closing in that month, or its "open" tab when
  *   that closing is not loaded yet (the open tab holds the purchases after its last closing). An account that already
  *   closed the month stays in it with its closed period until every account has closed it.
@@ -65,18 +65,18 @@ export function buildHomePeriods(
   today: string,
   rates: Rates = {},
 ): { current: PeriodGroup | null; closed: PeriodGroup | null } {
-  const closingsOf = (accountId: string) => cycles.filter((c) => c.accountId === accountId).map((c) => c.closingDate)
+  const cyclesOf = (accountId: string) => cycles.filter((c) => c.accountId === accountId)
   const month = currentGroupMonth(
-    views.map((v) => closingsOf(v.account.id)),
+    views.map((v) => cyclesOf(v.account.id)),
     today,
   )
   const current: PendingAccount[] = []
   for (const view of views) {
     const item = itemForMonth(view, cycles, month)
     const open = view.tabs.find((t) => t.kind === 'open')
-    const last = closingsOf(view.account.id).sort().pop()
+    const last = sortedCycles(cyclesOf(view.account.id)).pop()
     if (item) current.push(item)
-    else if (open && (!last || last.slice(0, 7) < month)) current.push({ account: view.account, tab: open, due: null })
+    else if (open && (!last || last.month < month)) current.push({ account: view.account, tab: open, due: null })
   }
 
   const closedGroup = groupForMonth(views, cycles, addMonths(month, -1), today, rates)
@@ -121,7 +121,7 @@ export function capLevel(percent: number): CapLevel {
 }
 
 /**
- * The group of periods of a chosen month: for each account, the period whose closing date falls in `month`
+ * The group of periods of a chosen month: for each account, the period whose closing cycle belongs to `month`
  * (the same rule as the month selector of Gastos). It is "closed" when all of them ended before today.
  */
 export function groupForMonth(views: AccountView[], cycles: CardsData['cycles'], month: string, today: string, rates: Rates = {}): PeriodGroup | null {
@@ -130,9 +130,9 @@ export function groupForMonth(views: AccountView[], cycles: CardsData['cycles'],
   return makeGroup(closed ? 'closed' : 'current', items, month, rates)
 }
 
-// The latest period of the account that closes in `month`, with its due date.
+// The latest period of the account whose closing belongs to `month`, with its due date.
 function itemForMonth(view: AccountView, cycles: CardsData['cycles'], month: string): PendingAccount | null {
-  const tab = view.tabs.find((t) => t.period && t.period.end.startsWith(month))
+  const tab = view.tabs.find((t) => t.period?.month === month)
   if (!tab?.period) return null
   const end = tab.period.end
   const due = dueDateOf(end, cycles.find((c) => c.accountId === view.account.id && c.closingDate === end)?.dueDate ?? null)

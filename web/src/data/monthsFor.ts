@@ -1,19 +1,20 @@
 // Which month documents each screen needs so the period calculations give the same result as with every purchase.
 import { dueDateOf } from '../balance/balance'
 import type { CardsData } from '../cards/cardsApi'
-import { buildPeriods, currentGroupMonth, type Period } from '../expenses/statements'
+import { buildPeriods, currentGroupMonth, sortedCycles, type CycleDates, type Period } from '../expenses/statements'
 import { addMonths } from '../fixed/fixedApi'
 import { addDays } from '../lib/dates'
 import { inheritSource, monthOfDay } from './months'
 import type { MonthId } from './types'
 
-type AccountPeriods = { id: string; closings: string[]; periods: Period[] }
+// `cycles` are ordered by closing date and have no repeated dates.
+type AccountPeriods = { id: string; cycles: CycleDates[]; periods: Period[] }
 type Range = { start: string; end: string }
 
 function accountsOf(cards: CardsData): AccountPeriods[] {
   return cards.accounts.map((account) => {
-    const closings = [...new Set(cards.cycles.filter((c) => c.accountId === account.id).map((c) => c.closingDate))].sort()
-    return { id: account.id, closings, periods: buildPeriods(closings) }
+    const cycles = sortedCycles(cards.cycles.filter((c) => c.accountId === account.id))
+    return { id: account.id, cycles, periods: buildPeriods(cycles) }
   })
 }
 
@@ -28,22 +29,22 @@ function monthsOfRange({ start, end }: Range): MonthId[] {
 // one after its last closing when that closing is before the month.
 function currentGroup(accounts: AccountPeriods[], today: string): { ranges: Range[]; month: MonthId } {
   const month = currentGroupMonth(
-    accounts.map((a) => a.closings),
+    accounts.map((a) => a.cycles),
     today,
   )
   const ranges: Range[] = []
-  for (const { closings, periods } of accounts) {
-    const period = periods.find((p) => p.end.startsWith(month))
-    const last = closings[closings.length - 1]
+  for (const { cycles, periods } of accounts) {
+    const period = periods.find((p) => p.month === month)
+    const last = cycles[cycles.length - 1]
     if (period) ranges.push(period)
-    else if (last && monthOfDay(last) < month && today > last) ranges.push({ start: addDays(last, 1), end: today })
+    else if (last && last.month < month && today > last.closingDate) ranges.push({ start: addDays(last.closingDate, 1), end: today })
   }
   return { ranges, month }
 }
 
 /** Per account, the latest period that closes in `month` (as `groupForMonth` picks it). */
 const periodsClosingIn = (accounts: AccountPeriods[], month: MonthId): Period[] =>
-  accounts.flatMap(({ periods }) => periods.find((p) => p.end.startsWith(month)) ?? [])
+  accounts.flatMap(({ periods }) => periods.find((p) => p.month === month) ?? [])
 
 // The months whose purchases fall in `ranges`, plus the months (or the earlier month they inherit from)
 // whose rate and cap the groups use. The newest month is always read: `rateFor` falls back to the latest rate at all.
@@ -63,7 +64,7 @@ function collect(existing: MonthId[], ranges: Range[], rateMonths: MonthId[]): M
 // 'all' when an account has no closings (it takes the whole history).
 export function homeMonths(cards: CardsData, existing: MonthId[], today: string): MonthId[] | 'all' {
   const accounts = accountsOf(cards)
-  if (accounts.some((a) => a.closings.length === 0)) return 'all'
+  if (accounts.some((a) => a.cycles.length === 0)) return 'all'
 
   const current = currentGroup(accounts, today)
   const ranges: Range[] = [...current.ranges]
@@ -72,7 +73,7 @@ export function homeMonths(cards: CardsData, existing: MonthId[], today: string)
   // The closed group is the month before, while it has not fallen due.
   const closedMonth = addMonths(current.month, -1)
   const closed = accounts.flatMap(({ id, periods }) => {
-    const period = periods.find((p) => p.end.startsWith(closedMonth))
+    const period = periods.find((p) => p.month === closedMonth)
     return period ? [{ period, due: dueDateOf(period.end, cards.cycles.find((c) => c.accountId === id && c.closingDate === period.end)?.dueDate ?? null) }] : []
   })
   if (closed.length > 0 && closed.every((c) => c.period.end < today) && closed.map((c) => c.due).sort().pop()! >= today) {
@@ -100,7 +101,7 @@ export function offeredMonths(cards: CardsData, existing: MonthId[], today: stri
   const have = new Set(existing)
   const months = new Set<MonthId>([currentGroup(accounts, today).month])
   for (const { periods } of accounts) {
-    for (const period of periods) if (monthsOfRange(period).some((m) => have.has(m))) months.add(monthOfDay(period.end))
+    for (const period of periods) if (monthsOfRange(period).some((m) => have.has(m))) months.add(period.month)
   }
   return [...months].sort().reverse()
 }

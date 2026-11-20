@@ -11,6 +11,22 @@ const cardsWith = (closings: Record<string, string[]>): CardsData => ({
 const base = { A: ['2026-09-23', '2026-10-23'], B: ['2026-09-25', '2026-10-25'] }
 
 describe('monthsFor', () => {
+  it('groupMonths reads the periods by their stored month', () => {
+    // the closing of Oct 1 is the statement of September: its period (Aug 28 - Oct 1) touches August, September and October
+    const cards: CardsData = {
+      accounts: [{ id: 'A', name: 'A', owner: 'Ana' }],
+      cards: [{ last4: '1000', type: 'credit', holder: 'ANA', accountId: 'A' }],
+      cycles: [
+        { accountId: 'A', closingDate: '2026-08-27', dueDate: null, month: '2026-08' },
+        { accountId: 'A', closingDate: '2026-10-01', dueDate: null, month: '2026-09' },
+        { accountId: 'A', closingDate: '2026-10-29', dueDate: null, month: '2026-10' },
+      ],
+    }
+    const existing = ['2026-07', '2026-08', '2026-09', '2026-10']
+    expect(groupMonths(cards, '2026-09', existing)).toEqual(expect.arrayContaining(['2026-08', '2026-09', '2026-10']))
+    expect(offeredMonths(cards, existing, '2026-09-20')).toContain('2026-09')
+  })
+
   it('homeMonths on 2026-11-06 returns 2026-09, 2026-10 and 2026-11 when all exist', () => {
     const existing = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11']
     expect(homeMonths(cardsWith(base), existing, '2026-11-06')).toEqual(['2026-09', '2026-10', '2026-11'])
