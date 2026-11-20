@@ -169,6 +169,31 @@ describe('CyclesSection', () => {
     expect(api.addCycles).toHaveBeenCalledWith('acc1', [{ closingDate: '2026-04-05', dueDate: null, month: '2026-05' }])
   })
 
+  it('a retry that succeeds clears the api error alert', async () => {
+    const { api, user } = setup()
+    api.addCycles.mockRejectedValueOnce(new Error('boom'))
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    await user.click(screen.getByRole('button', { name: s.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(s.apiError)
+    await user.click(screen.getByRole('button', { name: s.save }))
+    await waitFor(() => expect(api.addCycles).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
+  it('cancel clears the api error alert', async () => {
+    const { api, user } = setup()
+    api.addCycles.mockRejectedValue(new Error('boom'))
+    await openBulk(user)
+    await user.type(await screen.findByLabelText(s.bulkLabel), '05/04/2026')
+    await user.click(screen.getByRole('button', { name: s.loadSeveral }))
+    await user.click(screen.getByRole('button', { name: s.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(s.apiError)
+    await user.click(screen.getByRole('button', { name: s.cancel }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('the list shows the month of each stored closing', async () => {
     const { user } = setup()
     await openList(user)

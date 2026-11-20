@@ -97,6 +97,7 @@ export function CyclesSection({
 
   async function savePreview() {
     if (!preview) return
+    setProblem(null)
     if (await guardedBulk(() => api.addCycles(account.id, preview.map((p) => p.cycle)))) {
       setPreview(null)
       setBulk('')
@@ -230,6 +231,7 @@ export function CyclesSection({
       {preview ? (
         <div className="grid gap-3">
           <h4 className="text-sm font-medium">{s.previewHeading(account.name)}</h4>
+          <div className="max-h-[19rem] overflow-y-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -249,6 +251,7 @@ export function CyclesSection({
                     <TableCell>
                       <select
                         aria-label={s.monthAria(closing)}
+                        disabled={pendingBulk}
                         aria-invalid={error ? true : undefined}
                         value={cycle.month}
                         onChange={(e) => setMonth(cycle.closingDate, e.target.value)}
@@ -273,8 +276,13 @@ export function CyclesSection({
               })}
             </TableBody>
           </Table>
+          </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setPreview(null)} disabled={pendingBulk}>
+            <Button variant="outline" onClick={() => {
+                setProblem(null)
+                setPreview(null)
+              }}
+              disabled={pendingBulk}>
               {s.cancel}
             </Button>
             <Button onClick={savePreview} disabled={hasMonthErrors || pendingBulk}>
