@@ -255,6 +255,12 @@ export const strings = {
     purchases: (count: number) => (count === 1 ? '1 compra' : `${count} compras`),
     cardType: { credit: 'Crédito', debit: 'Débito' },
   },
+  purchaseHistory: {
+    title: 'Histórico de compras',
+    loadPrevious: 'Cargar movimientos del mes anterior',
+    noMore: 'No hay compras anteriores',
+    empty: 'Todavía no hay compras.',
+  },
   gastos: {
     noAccounts: 'Todavía no hay cuentas. Creá una en la pestaña Tarjetas para ver los gastos agrupados.',
     totalToPay: 'Total a pagar',

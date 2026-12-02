@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CardsData } from '@/cards/cardsApi'
-import { cardLabel, historyMonths } from './purchaseHistory'
+import { cardLabel, historyMonths } from './historyLogic'
 
 describe('historyMonths', () => {
   it('starts at the current month and goes back, skipping later months', () => {

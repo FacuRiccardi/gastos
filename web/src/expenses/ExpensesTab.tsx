@@ -7,6 +7,7 @@ import { groupMonths, offeredMonths } from '@/data/monthsFor'
 import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import { MonthExpenses } from './MonthExpenses'
+import { PurchaseHistory } from './PurchaseHistory'
 import { defaultMonth } from './statements'
 
 export function ExpensesTab({ onCategoryChange }: { onCategoryChange: (expense: Expense, categoryId: string | null) => void }) {
@@ -26,17 +27,20 @@ export function ExpensesTab({ onCategoryChange }: { onCategoryChange: (expense: 
   if (!config.data) return <PeriodSkeleton />
 
   return (
-    <MonthExpenses
-      months={offered}
-      month={month}
-      onMonthChange={setPicked}
-      expenses={data?.expenses ?? []}
-      cards={config.data.cards}
-      categories={config.data.categories}
-      caps={data?.caps ?? {}}
-      rates={data?.rates ?? {}}
-      loading={!data}
-      onCategoryChange={onCategoryChange}
-    />
+    <div className="grid gap-4">
+      <MonthExpenses
+        months={offered}
+        month={month}
+        onMonthChange={setPicked}
+        expenses={data?.expenses ?? []}
+        cards={config.data.cards}
+        categories={config.data.categories}
+        caps={data?.caps ?? {}}
+        rates={data?.rates ?? {}}
+        loading={!data}
+        onCategoryChange={onCategoryChange}
+      />
+      <PurchaseHistory onCategoryChange={onCategoryChange} />
+    </div>
   )
 }

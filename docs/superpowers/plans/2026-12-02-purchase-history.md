@@ -31,8 +31,8 @@
 ### Task 1: Month list and card label
 
 **Files:**
-- Create: `web/src/expenses/purchaseHistory.ts`
-- Test: `web/src/expenses/purchaseHistory.test.ts`
+- Create: `web/src/expenses/historyLogic.ts`
+- Test: `web/src/expenses/historyLogic.test.ts`
 
 **Interfaces:**
 - Produces: `historyMonths(months: MonthId[], current: MonthId): MonthId[]` — `current` first, then every month of `months` strictly before it, newest first, no duplicates.
@@ -42,7 +42,7 @@
   - `historyMonths(['2026-09','2026-11','2026-12','2027-01'], '2026-12')` → `['2026-12','2026-11','2026-09']`
   - `historyMonths(['2026-10'], '2026-12')` → `['2026-12','2026-10']`
   - `cardLabel` with a card `1234/credit` in account `Visa Galicia` → `'····1234 · Visa Galicia'`; unknown card → `'····1234'`; card whose account was deleted → `'····1234'`; same last4 with the other type does not match.
-- [ ] **Step 2:** `npx vitest run src/expenses/purchaseHistory.test.ts` → FAIL (module missing)
+- [ ] **Step 2:** `npx vitest run src/expenses/historyLogic.test.ts` → FAIL (module missing)
 - [ ] **Step 3:** Implement (match cards with `cardKey`).
 - [ ] **Step 4:** same command → PASS
 - [ ] **Step 5:** Commit `feat(web): list the history months and label purchase cards`
