@@ -1,5 +1,5 @@
 import { BarChart3Icon, CreditCardIcon, HomeIcon, LogOutIcon, PiggyBankIcon, ReceiptTextIcon, TagsIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from '@/auth/AuthProvider'
 import type { AuthApi, AuthUser } from '@/auth/authApi'
 import { LoginScreen } from '@/auth/LoginScreen'
@@ -81,13 +81,20 @@ function Authorized({ user, createBackend, onSignOut }: Pick<AppProps, 'createBa
   }
   const toast = useToast()
   const [categorySaveFailed, setCategorySaveFailed] = useState(false)
-  const saveCategory = (save: Promise<void>) => {
-    setCategorySaveFailed(false)
-    save.then(() => toast(strings.saved)).catch(() => setCategorySaveFailed(true))
-  }
+  const saveCategory = useCallback(
+    (save: Promise<void>) => {
+      setCategorySaveFailed(false)
+      save.then(() => toast(strings.saved)).catch(() => setCategorySaveFailed(true))
+    },
+    [toast],
+  )
   // From "Compras a categorizar": also remember the choice for the merchant and apply it to its other pending purchases.
   const categorize = (expense: Expense, categoryId: string | null) => saveCategory(store.categorize(expense, categoryId))
-  const changeCategory = (expense: Expense, categoryId: string | null) => saveCategory(store.categoriesApi.setExpenseCategory(expense, categoryId))
+  // Stable, so the memoized purchase rows are not all re-rendered on every change.
+  const changeCategory = useCallback(
+    (expense: Expense, categoryId: string | null) => saveCategory(store.categoriesApi.setExpenseCategory(expense, categoryId)),
+    [saveCategory, store],
+  )
 
   return (
     <DataProvider store={store}>

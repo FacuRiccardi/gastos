@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { CategoryPicker } from '@/categories/CategoryPicker'
 import type { Category } from '@/categories/types'
 import { Badge } from '@/components/ui/badge'
@@ -6,20 +7,16 @@ import { formatDate, formatMoney } from '@/lib/format'
 import type { Expense } from '@/lib/expense'
 import { strings } from '@/strings'
 
-// Date / merchant / amount rows. A rejected purchase is greyed and badged.
-export function PurchasesTable({
-  expenses,
-  categories,
-  onCategoryChange,
-  cardOf,
-}: {
-  expenses: Expense[]
+type RowProps = {
   // When given, each purchase shows its category tag (click it to change it).
   categories?: Category[]
   onCategoryChange?: (expense: Expense, categoryId: string | null) => void
   // When given, a card column; on a phone the card goes after the date.
   cardOf?: (expense: Expense) => string
-}) {
+}
+
+// Date / merchant / amount rows. A rejected purchase is greyed and badged.
+export function PurchasesTable({ expenses, categories, onCategoryChange, cardOf }: RowProps & { expenses: Expense[] }) {
   return (
     <Table className="max-sm:block">
       {/* On a phone each purchase is a small card (merchant and amount, the date under it), so the header goes. */}
@@ -32,40 +29,44 @@ export function PurchasesTable({
         </TableRow>
       </TableHeader>
       <TableBody className="max-sm:block">
-        {expenses.map((expense) => {
-          const rejected = expense.status === 'rejected'
-          return (
-            <TableRow
-              key={expense.id}
-              className={`max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:py-1 ${rejected ? 'text-muted-foreground' : ''}`}
-            >
-              <TableCell className="max-sm:col-start-1 max-sm:row-start-2 max-sm:py-1 max-sm:text-xs max-sm:text-muted-foreground">
-                {formatDate(expense.purchaseDate)}
-                {cardOf && <span className="sm:hidden"> · {cardOf(expense)}</span>}
-              </TableCell>
-              {cardOf && <TableCell className="whitespace-nowrap max-sm:hidden">{cardOf(expense)}</TableCell>}
-              <TableCell className="max-sm:col-start-1 max-sm:row-start-1 max-sm:py-1">
-                {/* The name and its tags share a line; they wrap only when the screen is too narrow. */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>{expense.merchant}</span>
-                  {rejected && <Badge variant="destructive">{strings.expenses.rejected}</Badge>}
-                  {categories && (
-                    <CategoryPicker
-                      categories={categories}
-                      categoryId={expense.categoryId}
-                      merchant={expense.merchant}
-                      onChange={(categoryId) => onCategoryChange?.(expense, categoryId)}
-                    />
-                  )}
-                </div>
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:text-base max-sm:font-medium">
-                {formatMoney(expense.amount, expense.currency)}
-              </TableCell>
-            </TableRow>
-          )
-        })}
+        {expenses.map((expense) => (
+          <PurchaseRow key={expense.id} expense={expense} categories={categories} onCategoryChange={onCategoryChange} cardOf={cardOf} />
+        ))}
       </TableBody>
     </Table>
   )
 }
+
+// Memoized so a long list only renders the rows that are new or changed (keep the props stable).
+const PurchaseRow = memo(function PurchaseRow({ expense, categories, onCategoryChange, cardOf }: RowProps & { expense: Expense }) {
+  const rejected = expense.status === 'rejected'
+  return (
+    <TableRow
+      className={`max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:py-1 ${rejected ? 'text-muted-foreground' : ''}`}
+    >
+      <TableCell className="max-sm:col-start-1 max-sm:row-start-2 max-sm:py-1 max-sm:text-xs max-sm:text-muted-foreground">
+        {formatDate(expense.purchaseDate)}
+        {cardOf && <span className="sm:hidden"> · {cardOf(expense)}</span>}
+      </TableCell>
+      {cardOf && <TableCell className="whitespace-nowrap max-sm:hidden">{cardOf(expense)}</TableCell>}
+      <TableCell className="max-sm:col-start-1 max-sm:row-start-1 max-sm:py-1">
+        {/* The name and its tags share a line; they wrap only when the screen is too narrow. */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>{expense.merchant}</span>
+          {rejected && <Badge variant="destructive">{strings.expenses.rejected}</Badge>}
+          {categories && (
+            <CategoryPicker
+              categories={categories}
+              categoryId={expense.categoryId}
+              merchant={expense.merchant}
+              onChange={(categoryId) => onCategoryChange?.(expense, categoryId)}
+            />
+          )}
+        </div>
+      </TableCell>
+      <TableCell className="text-right tabular-nums max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:text-base max-sm:font-medium">
+        {formatMoney(expense.amount, expense.currency)}
+      </TableCell>
+    </TableRow>
+  )
+})
