@@ -250,7 +250,7 @@ export const strings = {
   expenses: {
     empty: 'Todavía no hay gastos cargados.',
     error: 'No se pudieron cargar los gastos.',
-    columns: { date: 'Fecha', merchant: 'Comercio', amount: 'Monto' },
+    columns: { date: 'Fecha', card: 'Tarjeta', merchant: 'Comercio', amount: 'Monto' },
     rejected: 'Rechazado',
     purchases: (count: number) => (count === 1 ? '1 compra' : `${count} compras`),
     cardType: { credit: 'Crédito', debit: 'Débito' },

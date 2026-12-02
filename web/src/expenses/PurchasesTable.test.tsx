@@ -40,6 +40,15 @@ describe('PurchasesTable', () => {
     expect(within(approvedRow).queryByText(strings.expenses.rejected)).not.toBeInTheDocument()
   })
 
+  it('shows a card column only when given a card label', () => {
+    const { unmount } = render(<PurchasesTable expenses={[expense({ merchant: 'CON TARJETA' })]} cardOf={() => '····1234 · Visa'} />)
+    expect(screen.getByRole('columnheader', { name: strings.expenses.columns.card })).toBeInTheDocument()
+    expect(screen.getByText('CON TARJETA').closest('tr')).toHaveTextContent('····1234 · Visa')
+    unmount()
+    render(<PurchasesTable expenses={[expense()]} />)
+    expect(screen.queryByRole('columnheader', { name: strings.expenses.columns.card })).not.toBeInTheDocument()
+  })
+
   it('formats a zero amount', () => {
     render(<PurchasesTable expenses={[expense({ merchant: 'CERO', amount: 0, status: 'rejected' })]} />)
     expect(screen.getByText('CERO').closest('tr')).toHaveTextContent('0,00')

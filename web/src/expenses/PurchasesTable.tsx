@@ -11,11 +11,14 @@ export function PurchasesTable({
   expenses,
   categories,
   onCategoryChange,
+  cardOf,
 }: {
   expenses: Expense[]
   // When given, each purchase shows its category tag (click it to change it).
   categories?: Category[]
   onCategoryChange?: (expense: Expense, categoryId: string | null) => void
+  // When given, a card column; on a phone the card goes after the date.
+  cardOf?: (expense: Expense) => string
 }) {
   return (
     <Table className="max-sm:block">
@@ -23,6 +26,7 @@ export function PurchasesTable({
       <TableHeader className="max-sm:hidden">
         <TableRow>
           <TableHead>{strings.expenses.columns.date}</TableHead>
+          {cardOf && <TableHead>{strings.expenses.columns.card}</TableHead>}
           <TableHead>{strings.expenses.columns.merchant}</TableHead>
           <TableHead className="text-right">{strings.expenses.columns.amount}</TableHead>
         </TableRow>
@@ -35,7 +39,11 @@ export function PurchasesTable({
               key={expense.id}
               className={`max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:py-1 ${rejected ? 'text-muted-foreground' : ''}`}
             >
-              <TableCell className="max-sm:col-start-1 max-sm:row-start-2 max-sm:py-1 max-sm:text-xs max-sm:text-muted-foreground">{formatDate(expense.purchaseDate)}</TableCell>
+              <TableCell className="max-sm:col-start-1 max-sm:row-start-2 max-sm:py-1 max-sm:text-xs max-sm:text-muted-foreground">
+                {formatDate(expense.purchaseDate)}
+                {cardOf && <span className="sm:hidden"> · {cardOf(expense)}</span>}
+              </TableCell>
+              {cardOf && <TableCell className="whitespace-nowrap max-sm:hidden">{cardOf(expense)}</TableCell>}
               <TableCell className="max-sm:col-start-1 max-sm:row-start-1 max-sm:py-1">
                 {/* The name and its tags share a line; they wrap only when the screen is too narrow. */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
