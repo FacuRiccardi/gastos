@@ -67,6 +67,16 @@ describe('sharedByPerson', () => {
     expect(result.total).toBe(7500)
   })
 
+  it('rounds each dollar share to cents before adding them up', () => {
+    const result = sharedByPerson(
+      [expense({ id: 'a', amount: 2, currency: 'USD' }), expense({ id: 'b', amount: 2, currency: 'USD' })],
+      people,
+      1000.006,
+    )
+    expect(result.people).toEqual([{ personId: 'p1', name: 'Ana', amount: 2000.02 }])
+    expect(result.total).toBe(2000.02)
+  })
+
   it('ignores dollars without a rate', () => {
     expect(sharedByPerson([expense({ amount: 10, currency: 'USD' })], people, null)).toEqual({ total: 0, people: [] })
   })
@@ -75,7 +85,7 @@ describe('sharedByPerson', () => {
     expect(sharedByPerson([expense({ currency: 'EUR' })], people, 1500)).toEqual({ total: 0, people: [] })
   })
 
-  it('drops a person whose refund cancels what they owe', () => {
+  it('drops a person whose refund leaves them with a negative balance', () => {
     const result = sharedByPerson(
       [expense({ id: 'a' }), expense({ id: 'b', amount: -40000 })],
       people,

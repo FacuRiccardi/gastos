@@ -42,7 +42,8 @@ const incomeOf = (b: Balance, owner: Owner) =>
   b.incomeLines.filter((l) => l.owner === owner).reduce((sum, l) => sum + (l.currency === 'ARS' ? l.amount : b.rate ? l.amount * b.rate : 0), 0)
 
 // The note under the income total: no rate, or a rate copied from an earlier month that nobody confirmed.
-const rateNote = (b: Balance) => (b.missingRate ? s.noRate : b.rateInherited && b.usdIncome > 0 ? s.inheritedRate : null)
+const rateNote = (b: Balance) =>
+  b.missingRate || b.missingCardsRate ? s.noRate : b.rateInherited && (b.usdIncome > 0 || b.cardsUsd > 0) ? s.inheritedRate : null
 
 const money = (amount: number, currency: 'ARS' | 'USD' = 'ARS') => (amount === 0 ? '—' : formatMoney(amount, currency))
 

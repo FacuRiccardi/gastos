@@ -123,7 +123,7 @@ function Incomes({ b, api, onError }: { b: Balance; api: RatesApi; onError: () =
             {s.missingRate}
           </p>
         ))}
-      {b.rateInherited && b.usdIncome > 0 && (
+      {b.rateInherited && (b.usdIncome > 0 || b.cardsUsd > 0) && (
         <p role="status" className="text-amber-700 dark:text-amber-400">
           {strings.history.inheritedRate}
         </p>
@@ -170,9 +170,11 @@ function Cards({ b }: { b: Balance }) {
       {b.cards.length === 0 && <p className="text-muted-foreground">{s.noCards}</p>}
       {b.cards.map((c) => (
         <Fragment key={`${c.account.id}|${c.closing}`}>
-          <Row label={c.account.name} tone="expense">
-            {formatMoney(c.amount, 'ARS')}
-          </Row>
+          {!(c.amount === 0 && c.usd > 0) && (
+            <Row label={c.account.name} tone="expense">
+              {formatMoney(c.amount, 'ARS')}
+            </Row>
+          )}
           {c.usd > 0 && (
             <Row label={c.account.name} tone="expense">
               {formatMoney(c.usd, 'USD')}

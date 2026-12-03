@@ -170,6 +170,31 @@ describe('BalanceTab', () => {
       expect(within(cardsBlock()).getByText(s.missingCardsRate)).toBeInTheDocument()
       expect(within(cardsBlock()).getAllByText(ars(1000))).toHaveLength(2)
       expect(within(incomesBlock()).getByRole('textbox', { name: s.rateLabel })).toBeInTheDocument()
+      expect(within(cardsBlock()).getByText(plain(formatMoney(10, 'USD')))).toBeInTheDocument()
+      expect(within(cardsBlock()).queryByText(plain(s.cardsEquivalentArs(formatMoney(10, 'USD'))))).not.toBeInTheDocument()
+    })
+
+    it('shows only the dollar row for a statement that is only in dollars', async () => {
+      renderCards(1500, [month('2026-09', { expenses: [purchase('p2', 10, 'USD')] }), month('2026-11', { rate: 1500 })])
+      await screen.findByRole('region', { name: s.title })
+      expect(within(cardsBlock()).getByText(plain(formatMoney(10, 'USD')))).toBeInTheDocument()
+      expect(within(cardsBlock()).queryByText(ars(0))).not.toBeInTheDocument()
+      expect(within(cardsBlock()).getAllByText(ars(15000))).not.toHaveLength(0)
+    })
+
+    it('warns that the rate is inherited when only the cards have dollars', async () => {
+      renderCards(1500, [month('2026-09', { expenses: [purchase('p2', 10, 'USD')] }), month('2026-11', { rate: 1500, rateInherited: true })])
+      await screen.findByRole('region', { name: s.title })
+      expect(within(incomesBlock()).getByText(strings.history.inheritedRate)).toBeInTheDocument()
+      await openHistory()
+      expect(within(screen.getByRole('table')).getByText(strings.history.inheritedRate)).toBeInTheDocument()
+    })
+
+    it('notes in the history that there is no rate when only the cards have dollars', async () => {
+      renderCards(null)
+      await screen.findByRole('region', { name: s.title })
+      await openHistory()
+      expect(within(screen.getByRole('table')).getByText(strings.history.noRate)).toBeInTheDocument()
     })
   })
 })

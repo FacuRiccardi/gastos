@@ -20,7 +20,7 @@ export function sharedByPerson(
     const part = shareAmount(e)
     let pesos: number
     if (e.currency === 'ARS') pesos = part
-    else if (e.currency === 'USD' && rate !== null) pesos = part * rate
+    else if (e.currency === 'USD' && rate !== null) pesos = r2(part * rate)
     else continue
     net.set(e.share.personId, (net.get(e.share.personId) ?? 0) + pesos)
   }
