@@ -1,5 +1,5 @@
-import { TrendingDownIcon, TrendingUpIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronDownIcon, TrendingDownIcon, TrendingUpIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Disclosure } from '@/cards/Disclosure'
 import type { Category } from '@/categories/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +10,7 @@ import { CategoryCharts } from '@/expenses/CategoryCharts'
 import { formatCalendarDate } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import { formatMoney } from '@/lib/format'
+import { sharedByPerson } from '@/shared/sharedTotals'
 import type { Sharing } from '@/shared/types'
 import { strings } from '@/strings'
 import { capFor, capLevel, type CapLevel, type PeriodGroup } from './homePeriods'
@@ -88,6 +89,29 @@ function PreviousComparison({ group, previous }: { group: PeriodGroup; previous:
   )
 }
 
+// ---- The part of the period that belongs to other people, expandable into what each one owes
+function SharedSummary({ shared }: { shared: ReturnType<typeof sharedByPerson> }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="grid gap-1">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1 self-start text-xs text-muted-foreground">
+        {s.includesShared(formatMoney(shared.total, 'ARS'))}
+        <ChevronDownIcon aria-hidden className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <ul className="grid gap-1 text-sm text-muted-foreground">
+          {shared.people.map((p) => (
+            <li key={p.personId} className="flex justify-between gap-3">
+              <span className="min-w-0 truncate">{p.name}</span>
+              <span className="shrink-0 tabular-nums">{formatMoney(p.amount, 'ARS')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 // ---- One group of periods (the current one, or the one that closed and has not fallen due yet)
 export function PeriodCard({
   group,
@@ -121,6 +145,7 @@ export function PeriodCard({
   const cap = capFor(group.month, caps)
   const heading = title ?? (closed ? s.closedTitle : s.currentTitle)
   const breakdown = buildBreakdown(group.expenses, categories, { uncategorized: strings.categories.uncategorized, minor: strings.gastos.minorCategories }, group.rate?.rate ?? null)
+  const shared = sharedByPerson(group.expenses, sharing?.people ?? [], group.rate?.rate ?? null)
   const movements =
     group.expenses.length === 0 ? (
       <p className="text-sm text-muted-foreground">{strings.gastos.noPurchases}</p>
@@ -154,6 +179,7 @@ export function PeriodCard({
         {group.usd > 0 && group.rate && (
           <p className="text-xs text-muted-foreground">{s.includesUsd(formatMoney(group.usd, 'USD'), formatMoney(group.rate.rate, 'ARS'), strings.gastos.monthLabel(group.rate.month), group.rate.exact)}</p>
         )}
+        {shared.total > 0 && <SharedSummary shared={shared} />}
         {previous && <PreviousComparison group={group} previous={previous} />}
       </CardHeader>
       <CardContent className="grid gap-4">

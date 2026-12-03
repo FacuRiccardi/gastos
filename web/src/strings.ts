@@ -58,6 +58,7 @@ export const strings = {
     foreignNote: 'No suma los gastos en otras monedas, ni los gastos en dólares mientras no haya un tipo de cambio cargado en Balance.',
     includesUsd: (usd: string, rate: string, month: string, exact: boolean) =>
       exact ? `Incluye ${usd} a ${rate} (TC de ${month}).` : `Incluye ${usd} a ${rate} (TC de ${month}, el último cargado: este mes todavía no tiene).`,
+    includesShared: (amount: string) => `Incluye ${amount} de gastos compartidos`,
     noPeriods: 'No hay períodos de tarjeta para mostrar. Cargá las fechas de corte en la pestaña Tarjetas.',
     movements: (n: number) => `Movimientos (${n})`,
     of: 'de',
