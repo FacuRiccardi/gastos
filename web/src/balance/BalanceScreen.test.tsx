@@ -46,7 +46,9 @@ function renderTab(months = defaultMonths()) {
 // Testing Library collapses the no-break space of the formatted money in the page, not in the text it looks for.
 const ars = (amount: number) => formatMoney(amount, 'ARS').replace(/\s/g, ' ')
 const monthReads = (backend: { reads: string[] }) => backend.reads.filter((r) => r.startsWith('month:')).sort()
+const plain = (text: string) => text.replace(/\s/g, ' ')
 const incomesBlock = () => screen.getByRole('region', { name: s.incomes })
+const cardsBlock = () => screen.getByRole('region', { name: s.cards })
 const openHistory = async () => userEvent.click(await screen.findByRole('button', { name: strings.history.title }))
 
 beforeEach(() => {
@@ -92,5 +94,62 @@ describe('BalanceTab', () => {
     expect(within(incomesBlock()).getAllByText(ars(10000))).not.toHaveLength(0)
     expect(within(table).queryByText(strings.history.inheritedRate)).not.toBeInTheDocument()
     expect(monthReads(backend)).toEqual(['month:2026-10', 'month:2026-11'])
+  })
+
+  describe('card dollars', () => {
+    const purchase = (id: string, amount: number, currency: 'ARS' | 'USD') => ({
+      id,
+      month: '2026-09',
+      purchaseDate: new Date('2026-09-20T15:00:00Z'),
+      receivedAt: new Date('2026-09-20T15:30:00Z'),
+      merchant: `COMERCIO ${id}`,
+      amount,
+      currency,
+      cardLast4: '1234',
+      cardType: 'credit' as const,
+      cardHolder: 'ANA',
+    })
+    const cardMonths = (rate: number | null) => [
+      month('2026-09', { expenses: [purchase('p1', 1000, 'ARS'), purchase('p2', 10, 'USD')] }),
+      month('2026-11', { rate }),
+    ]
+    const renderCards = (rate: number | null) => {
+      const backend = createFakeBackend({
+        config: {
+          cards: {
+            accounts: [{ id: 'a1', name: 'Visa de Ana', owner: 'Ana' }],
+            cards: [{ last4: '1234', type: 'credit', holder: 'ANA', accountId: 'a1' }],
+            cycles: [
+              { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+              { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-11-03', month: '2026-10' },
+            ],
+          },
+        },
+        months: cardMonths(rate),
+      })
+      render(
+        <DataProvider store={new DataStore(backend)}>
+          <BalanceTab />
+        </DataProvider>,
+      )
+    }
+
+    it('shows the dollars of the statement, their equivalent at the rate and the total', async () => {
+      renderCards(1500)
+      await screen.findByRole('region', { name: s.title })
+      const block = within(cardsBlock())
+      expect(block.getByText(plain(formatMoney(10, 'USD')))).toBeInTheDocument()
+      expect(block.getByText(plain(s.cardsEquivalentArs(formatMoney(10, 'USD'))))).toBeInTheDocument()
+      expect(block.getByText(ars(15000))).toBeInTheDocument()
+      expect(block.getByText(ars(16000))).toBeInTheDocument()
+    })
+
+    it('without a rate asks for it and leaves the dollars out of the total', async () => {
+      renderCards(null)
+      await screen.findByRole('region', { name: s.title })
+      expect(within(cardsBlock()).getByText(s.missingCardsRate)).toBeInTheDocument()
+      expect(within(cardsBlock()).getAllByText(ars(1000))).toHaveLength(2)
+      expect(within(incomesBlock()).getByRole('textbox', { name: s.rateLabel })).toBeInTheDocument()
+    })
   })
 })

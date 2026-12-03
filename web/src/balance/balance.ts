@@ -24,8 +24,12 @@ export type Balance = {
   missingRate: boolean
   fixed: { typeId: string; name: string; amount: number }[]
   fixedTotal: number
-  cards: { account: Account; closing: string; amount: number }[]
+  cards: { account: Account; closing: string; amount: number; usd: number }[]
+  cardsUsd: number
+  // Pesos of the statements plus their dollars at the month's rate. Without a rate the dollars are left out.
   cardsTotal: number
+  missingCardsRate: boolean
+  // Some statement has a currency other than pesos or dollars, which is not counted.
   cardsForeign: boolean
   expensesTotal: number
   balance: number
@@ -96,11 +100,13 @@ export function buildBalance({
   for (const view of views) {
     for (const tab of view.tabs) {
       if (!tab.period || dueMonthOf(tab.period.end, dueOf(view.account.id, tab.period.end)) !== month) continue
-      if (Object.keys(tab.totals).some((c) => c !== 'ARS')) cardsForeign = true
-      cards.push({ account: view.account, closing: tab.period.end, amount: tab.totals.ARS ?? 0 })
+      if (Object.keys(tab.totals).some((c) => c !== 'ARS' && c !== 'USD')) cardsForeign = true
+      cards.push({ account: view.account, closing: tab.period.end, amount: tab.totals.ARS ?? 0, usd: tab.totals.USD ?? 0 })
     }
   }
-  const cardsTotal = r2(cards.reduce((s, c) => s + c.amount, 0))
+  const cardsUsd = r2(cards.reduce((s, c) => s + c.usd, 0))
+  const missingCardsRate = cardsUsd > 0 && !rate
+  const cardsTotal = r2(cards.reduce((s, c) => s + c.amount, 0) + (rate ? cardsUsd * rate : 0))
 
   // ---- savings (shown, not part of the balance)
   const sum = (list: Entry[]) => {
@@ -121,7 +127,9 @@ export function buildBalance({
     fixed: fixedLines,
     fixedTotal,
     cards,
+    cardsUsd,
     cardsTotal,
+    missingCardsRate,
     cardsForeign,
     expensesTotal,
     balance: r2(incomeTotal - expensesTotal),

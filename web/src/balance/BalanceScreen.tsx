@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { CardsData } from '@/cards/cardsApi'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -112,20 +112,17 @@ function Incomes({ b, api, onError }: { b: Balance; api: RatesApi; onError: () =
           {formatMoney(l.amount, l.currency)}
         </Row>
       ))}
-      {b.usdIncome > 0 && (
-        <>
-          <RateField month={b.month} rate={b.rate} api={api} onError={onError} />
-          {b.rate ? (
-            <Row label={s.equivalentArs} tone="income">
-              {formatMoney(b.usdIncome * b.rate, 'ARS')}
-            </Row>
-          ) : (
-            <p role="status" className="text-amber-700 dark:text-amber-400">
-              {s.missingRate}
-            </p>
-          )}
-        </>
-      )}
+      {(b.usdIncome > 0 || b.cardsUsd > 0) && <RateField month={b.month} rate={b.rate} api={api} onError={onError} />}
+      {b.usdIncome > 0 &&
+        (b.rate ? (
+          <Row label={s.equivalentArs} tone="income">
+            {formatMoney(b.usdIncome * b.rate, 'ARS')}
+          </Row>
+        ) : (
+          <p role="status" className="text-amber-700 dark:text-amber-400">
+            {s.missingRate}
+          </p>
+        ))}
       {b.rateInherited && b.usdIncome > 0 && (
         <p role="status" className="text-amber-700 dark:text-amber-400">
           {strings.history.inheritedRate}
@@ -172,10 +169,27 @@ function Cards({ b }: { b: Balance }) {
     <Block title={s.cards} subtitle={s.cardsOf(monthLabel(addMonths(b.month, -1)))} tip={b.cardsForeign ? s.cardsForeign : undefined}>
       {b.cards.length === 0 && <p className="text-muted-foreground">{s.noCards}</p>}
       {b.cards.map((c) => (
-        <Row key={`${c.account.id}|${c.closing}`} label={c.account.name} tone="expense">
-          {formatMoney(c.amount, 'ARS')}
-        </Row>
+        <Fragment key={`${c.account.id}|${c.closing}`}>
+          <Row label={c.account.name} tone="expense">
+            {formatMoney(c.amount, 'ARS')}
+          </Row>
+          {c.usd > 0 && (
+            <Row label={c.account.name} tone="expense">
+              {formatMoney(c.usd, 'USD')}
+            </Row>
+          )}
+        </Fragment>
       ))}
+      {b.cardsUsd > 0 &&
+        (b.rate ? (
+          <Row label={s.cardsEquivalentArs(formatMoney(b.cardsUsd, 'USD'))} tone="expense">
+            {formatMoney(b.cardsUsd * b.rate, 'ARS')}
+          </Row>
+        ) : (
+          <p role="status" className="text-amber-700 dark:text-amber-400">
+            {s.missingCardsRate}
+          </p>
+        ))}
       <Total label={s.totalCards} tone="expense">
         {formatMoney(b.cardsTotal, 'ARS')}
       </Total>

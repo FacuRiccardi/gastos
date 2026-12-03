@@ -142,7 +142,7 @@ describe('buildBalance cards', () => {
 
   it('counts the statements that fall due in the month, not the ones that close in it', () => {
     const b = run({}, list, cyc)
-    expect(b.cards).toEqual([{ account: accounts[0], closing: '2026-10-05', amount: 1000 }])
+    expect(b.cards).toEqual([{ account: accounts[0], closing: '2026-10-05', amount: 1000, usd: 0 }])
     expect(b.cardsTotal).toBe(1000)
     expect(run({ month: '2026-12' }, list, cyc).cardsTotal).toBe(2000)
   })
@@ -166,11 +166,29 @@ describe('buildBalance cards', () => {
     expect(run({ month: '2026-12' }, l, c).cardsTotal).toBe(0)
   })
 
-  it('counts pesos only and flags foreign currency', () => {
-    const l = [...list, expense({ amount: 15, currency: 'USD', purchaseDate: new Date('2026-09-21T15:00:00Z') })]
-    const b = run({}, l, cyc)
-    expect(b.cardsTotal).toBe(1000)
-    expect(b.cardsForeign).toBe(true)
+  describe('card dollars', () => {
+    const mixed = [
+      expense({ amount: 1000, purchaseDate: new Date('2026-09-20T15:00:00Z') }),
+      expense({ amount: 10, currency: 'USD', purchaseDate: new Date('2026-09-21T15:00:00Z') }),
+    ]
+
+    it('adds the card dollars at the month rate', () => {
+      const b = run({ rates: { '2026-11': 1500 } }, mixed, cyc)
+      expect(b.cards[0]).toMatchObject({ amount: 1000, usd: 10 })
+      expect(b).toMatchObject({ cardsUsd: 10, cardsTotal: 16000, missingCardsRate: false, cardsForeign: false })
+    })
+
+    it('leaves the card dollars out without a rate', () => {
+      const b = run({}, mixed, cyc)
+      expect(b).toMatchObject({ cardsUsd: 10, cardsTotal: 1000, missingCardsRate: true })
+    })
+
+    it('still flags other currencies as foreign', () => {
+      const l = [...list, expense({ amount: 15, currency: 'EUR', purchaseDate: new Date('2026-09-21T15:00:00Z') })]
+      const b = run({ rates: { '2026-11': 1500 } }, l, cyc)
+      expect(b.cardsTotal).toBe(1000)
+      expect(b.cardsForeign).toBe(true)
+    })
   })
 
   it('balance is income minus fixed expenses minus cards', () => {

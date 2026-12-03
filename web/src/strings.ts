@@ -125,8 +125,10 @@ export const strings = {
     cards: 'Tarjetas',
     cardsOf: (month: string) => `consumos de ${month}`,
     noCards: 'No hay resúmenes de tarjeta que venzan este mes.',
-    cardsForeign: 'No incluye los gastos en dólares.',
-    totalCards: 'TOTAL TARJETAS',
+    cardsForeign: 'No incluye los gastos en otras monedas.',
+    cardsEquivalentArs: (usd: string) => `Equivalente ARS (${usd})`,
+    missingCardsRate: 'Cargá el TC de este mes para sumar los dólares de las tarjetas al total.',
+    totalCards: 'TOTAL TARJETAS (ARS)',
   },
   fixed: {
     error: 'No se pudieron cargar los gastos fijos.',
