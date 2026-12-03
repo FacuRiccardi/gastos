@@ -8,6 +8,7 @@ import type { Caps } from '../home/capsApi'
 import type { Expense } from '../lib/expense'
 import type { MerchantEntry } from '../merchants/merchantsApi'
 import type { Entry, EntryKind } from '../money/entries'
+import type { Person, Share } from '../shared/types'
 import type { AppConfig, MonthData, MonthId, SeenCard, UncategorizedItem } from './types'
 
 type Raw = Record<string, unknown>
@@ -21,6 +22,11 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 export const newestFirst = (a: { id: string; purchaseDate: Date }, b: { id: string; purchaseDate: Date }) =>
   b.purchaseDate.getTime() - a.purchaseDate.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 export const newestEntryFirst = (a: Entry, b: Entry) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)
+
+function toShare(value: unknown): Share | null {
+  const share = value as Partial<Share> | null | undefined
+  return typeof share?.personId === 'string' && typeof share.percent === 'number' ? { personId: share.personId, percent: share.percent } : null
+}
 
 function toEntry(id: string, d: Raw): Entry {
   return { id, amount: d.amount as number, currency: d.currency as Entry['currency'], date: d.date as string, ...(d.owner ? { owner: d.owner as string } : {}) }
@@ -42,6 +48,7 @@ export function toMonthData(id: MonthId, raw: Raw): MonthData {
       cardHolder: p.cardHolder as string,
       status: p.status as Expense['status'],
       categoryId: (edits[purchaseId]?.category as string | undefined) ?? null,
+      share: toShare(edits[purchaseId]?.share),
     }),
   )
   return {
@@ -57,7 +64,7 @@ export function toMonthData(id: MonthId, raw: Raw): MonthData {
   }
 }
 
-type RawConfig = { cards?: Raw | null; categories?: Raw | null; fixedTypes?: Raw | null; merchants?: Raw | null; months?: Raw | null }
+type RawConfig = { cards?: Raw | null; categories?: Raw | null; fixedTypes?: Raw | null; merchants?: Raw | null; people?: Raw | null; months?: Raw | null }
 
 export function toAppConfig(raw: RawConfig): AppConfig {
   const cards = raw.cards ?? {}
@@ -91,8 +98,11 @@ export function toAppConfig(raw: RawConfig): AppConfig {
   const merchants = byKey(mapOf(raw.merchants?.items))
     .map(([key, d]): MerchantEntry => ({ key, merchant: d.merchant as string, categoryId: d.categoryId as string }))
     .sort((a, b) => a.merchant.localeCompare(b.merchant, 'es-AR'))
+  const people = byKey(mapOf(raw.people?.items))
+    .map(([id, d]): Person => ({ id, name: (d.name as string | undefined) ?? '' }))
+    .sort(byName)
   const months = [...((raw.months?.list as MonthId[] | undefined) ?? [])].sort()
-  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, months }
+  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, people, months }
 }
 
 /** The `meta/uncategorized` document, newest purchase first. */

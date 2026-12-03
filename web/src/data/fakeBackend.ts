@@ -65,7 +65,11 @@ function monthDoc(m: MonthData): Patch {
         },
       ]),
     ),
-    edits: Object.fromEntries(m.expenses.filter((e) => e.categoryId).map((e) => [e.id, { category: e.categoryId }])),
+    edits: Object.fromEntries(
+      m.expenses
+        .filter((e) => e.categoryId || e.share)
+        .map((e) => [e.id, { ...(e.categoryId ? { category: e.categoryId } : {}), ...(e.share ? { share: { ...e.share } } : {}) }]),
+    ),
     incomes: Object.fromEntries(m.incomes.map((e) => [e.id, entryDoc(e)])),
     savings: Object.fromEntries(m.savings.map((e) => [e.id, entryDoc(e)])),
     fixed: { ...m.fixed },
@@ -88,6 +92,7 @@ function configDocs(config: Partial<AppConfig>, months: MonthData[]): Record<str
     'config/categories': { items: Object.fromEntries((config.categories ?? []).map(({ id, ...c }) => [id, c])) },
     'config/fixedTypes': { items: Object.fromEntries((config.fixedTypes ?? []).map(({ id, ...t }) => [id, t])) },
     'config/merchants': { items: Object.fromEntries((config.merchants ?? []).map(({ key, ...m }) => [key, m])) },
+    'config/people': { items: Object.fromEntries((config.people ?? []).map(({ id, ...p }) => [id, p])) },
     'config/months': { list: [...(config.months ?? months.map((m) => m.id))] },
   }
 }
@@ -161,12 +166,13 @@ export function createFakeBackend(
   return {
     reads,
     async readConfig() {
-      reads.push('config', 'config', 'config', 'config', 'config')
+      reads.push('config', 'config', 'config', 'config', 'config', 'config')
       return toAppConfig({
         cards: docs.get('config/cards') ?? null,
         categories: docs.get('config/categories') ?? null,
         fixedTypes: docs.get('config/fixedTypes') ?? null,
         merchants: docs.get('config/merchants') ?? null,
+        people: docs.get('config/people') ?? null,
         months: docs.get('config/months') ?? null,
       })
     },
@@ -200,6 +206,14 @@ export function createFakeBackend(
       update(`months/${ref.month}`, { edits: { [ref.id]: { category: categoryId ?? DELETE } } })
       if (categoryId) merge('meta/uncategorized', { items: { [ref.id]: DELETE } })
       else if (listAsUncategorized) merge('meta/uncategorized', { items: { [ref.id]: uncategorizedDoc(listAsUncategorized) } })
+    },
+    async createPerson(name) {
+      const id = crypto.randomUUID()
+      merge('config/people', { items: { [id]: { name } } })
+      return id
+    },
+    async setExpenseShare(ref, share) {
+      update(`months/${ref.month}`, { edits: { [ref.id]: { share: share ? { ...share } : DELETE } } })
     },
     async categorizeMerchant(merchant, categoryId, refs) {
       for (const ref of refs) if (!docs.has(`months/${ref.month}`)) throw new Error(`No document to update: months/${ref.month}`)

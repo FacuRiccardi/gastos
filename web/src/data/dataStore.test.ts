@@ -52,6 +52,7 @@ const seeded = () =>
         { id: 'c1', name: 'Comida', color: '#111111', archived: false },
         { id: 'c2', name: 'Super', color: '#222222', archived: false },
       ],
+      people: [{ id: 'pa', name: 'Ana' }],
       merchants: [
         { key: 'cafe', merchant: 'CAFE', categoryId: 'c1' },
         { key: 'kiosco', merchant: 'KIOSCO', categoryId: 'c1' },
@@ -91,7 +92,7 @@ describe('DataStore', () => {
     expect(backend.reads.filter((r) => r.startsWith('month:'))).toEqual(['month:2026-09', 'month:2026-10'])
     expect([...store.getState().months.keys()]).toEqual(['2026-09', '2026-10'])
     await store.loadConfig()
-    expect(backend.reads.filter((r) => r === 'config')).toHaveLength(5)
+    expect(backend.reads.filter((r) => r === 'config')).toHaveLength(6)
   })
 
   it('a missing month is cached as null and not read again', async () => {
@@ -125,6 +126,42 @@ describe('DataStore', () => {
     await store.categoriesApi.setExpenseCategory({ ...p1, status: 'rejected' }, null)
     expect(listed(store)).not.toContain('p1')
     expect(backend.reads).toHaveLength(reads)
+  })
+
+  it('setShare updates the loaded purchase, keeps its category and clears with null', async () => {
+    const backend = seeded()
+    const store = new DataStore(backend)
+    await store.ensureMonths(['2026-10'])
+    const purchase = (id: string) => monthOf(store, '2026-10')?.expenses.find((e) => e.id === id)
+    const p2 = purchase('p2') as Expense
+
+    await store.sharingApi.setShare(p2, { personId: 'pa', percent: 30 })
+    expect(purchase('p2')?.share).toEqual({ personId: 'pa', percent: 30 })
+    expect(purchase('p2')?.categoryId).toBe('c1')
+    expect(purchase('p1')?.share).toBeNull()
+
+    await store.sharingApi.setShare(p2, null)
+    expect(purchase('p2')?.share).toBeNull()
+    expect(purchase('p2')?.categoryId).toBe('c1')
+  })
+
+  it('createPerson reuses a person with the same name, adds a new one sorted, and rejects an empty name', async () => {
+    const backend = seeded()
+    const store = new DataStore(backend)
+    await store.loadConfig()
+    const names = () => store.getState().config.data?.people.map((p) => p.name)
+
+    expect(await store.sharingApi.createPerson('  ana ')).toBe('pa')
+    expect(names()).toEqual(['Ana'])
+    expect((await backend.readConfig()).people).toHaveLength(1)
+
+    const id = await store.sharingApi.createPerson('Cuñada')
+    expect(names()).toEqual(['Ana', 'Cuñada'])
+    expect(store.getState().config.data?.people.find((p) => p.name === 'Cuñada')?.id).toBe(id)
+    expect((await backend.readConfig()).people).toHaveLength(2)
+
+    await expect(store.sharingApi.createPerson('   ')).rejects.toThrow()
+    expect(names()).toEqual(['Ana', 'Cuñada'])
   })
 
   it('categorizing a purchase of a month that was never loaded works and the month later shows the category', async () => {

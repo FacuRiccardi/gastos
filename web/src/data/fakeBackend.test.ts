@@ -16,6 +16,7 @@ const expense = (id: string, month: string, merchant: string, categoryId: string
   cardHolder: 'ANA',
   status: 'approved',
   categoryId,
+  share: null,
 })
 
 const month = (id: string, over: Partial<MonthData> = {}): MonthData => ({
@@ -79,7 +80,7 @@ describe('fake backend', () => {
     await backend.readMonth('2026-10')
     await backend.readMonth('2030-01')
     await backend.readUncategorized()
-    expect(backend.reads).toEqual(['config', 'config', 'config', 'config', 'config', 'month:2026-10', 'month:2030-01', 'uncategorized'])
+    expect(backend.reads).toEqual(['config', 'config', 'config', 'config', 'config', 'config', 'month:2026-10', 'month:2030-01', 'uncategorized'])
   })
 
   it('reads an empty database as empty lists', async () => {
@@ -90,6 +91,7 @@ describe('fake backend', () => {
       categories: [],
       fixedTypes: [],
       merchants: [],
+      people: [],
       months: [],
     })
     expect(await backend.readMonth('2026-10')).toBeNull()
@@ -133,6 +135,31 @@ describe('fake backend', () => {
     await backend.setExpenseCategory({ month: '2026-10', id: 'p2' }, null, null)
     expect(await categoryOf(backend, '2026-10', 'p2')).toBeNull()
     expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['p1', 'p0'])
+  })
+
+  it('setExpenseShare writes and clears the share and keeps the category', async () => {
+    const backend = seeded()
+    await backend.setExpenseShare({ month: '2026-10', id: 'p2' }, { personId: 'x', percent: 40 })
+    const shared = (await backend.readMonth('2026-10'))?.expenses.find((e) => e.id === 'p2')
+    expect(shared?.share).toEqual({ personId: 'x', percent: 40 })
+    expect(shared?.categoryId).toBe('c1')
+    await backend.setExpenseShare({ month: '2026-10', id: 'p2' }, null)
+    const cleared = (await backend.readMonth('2026-10'))?.expenses.find((e) => e.id === 'p2')
+    expect(cleared?.share).toBeNull()
+    expect(cleared?.categoryId).toBe('c1')
+  })
+
+  it('a seeded share is read back, and createPerson adds to the people', async () => {
+    const backend = createFakeBackend({
+      config: { people: [{ id: 'a', name: 'Ana' }] },
+      months: [month('2026-10', { expenses: [{ ...expense('p1', '2026-10', 'SHOP 1'), share: { personId: 'a', percent: 50 } }] })],
+    })
+    expect((await backend.readMonth('2026-10'))?.expenses[0].share).toEqual({ personId: 'a', percent: 50 })
+    const id = await backend.createPerson('Zoe')
+    expect((await backend.readConfig()).people).toEqual([
+      { id: 'a', name: 'Ana' },
+      { id, name: 'Zoe' },
+    ])
   })
 
   it('categorizeMerchant remembers the merchant and categorizes every purchase across months', async () => {

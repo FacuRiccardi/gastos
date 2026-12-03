@@ -1,6 +1,7 @@
 // The app's data access: one-shot reads and field-level writes. No `@/` imports: the root emulator tests import this file.
 import type { CardsApi } from '../cards/cardsApi'
 import type { Entry, EntryKind, NewEntry } from '../money/entries'
+import type { Share } from '../shared/types'
 import type { AppConfig, MonthData, MonthId, UncategorizedItem } from './types'
 
 export type PurchaseRef = { month: MonthId; id: string }
@@ -16,6 +17,8 @@ export interface Backend {
   setCategoryArchived(id: string, archived: boolean, dropMerchantKeys: string[]): Promise<void>
   rememberMerchant(merchant: string, categoryId: string): Promise<void>
   setExpenseCategory(ref: PurchaseRef, categoryId: string | null, listAsUncategorized: UncategorizedItem | null): Promise<void>
+  createPerson(name: string): Promise<string>
+  setExpenseShare(ref: PurchaseRef, share: Share | null): Promise<void>
   categorizeMerchant(merchant: string, categoryId: string, refs: PurchaseRef[]): Promise<void>
   addFixedType(name: string): Promise<string>
   renameFixedType(id: string, name: string): Promise<void>

@@ -9,6 +9,7 @@ import type { Expense } from '../lib/expense'
 import { merchantKey } from '../merchants/merchantKey'
 import type { MerchantsApi } from '../merchants/merchantsApi'
 import type { EntriesApi, Entry, EntryKind } from '../money/entries'
+import type { Share, SharingApi } from '../shared/types'
 import { strings } from '../strings'
 import type { Backend, PurchaseRef } from './backend'
 import { expenseToUncategorized, newestEntryFirst, newestFirst } from './monthDoc'
@@ -40,6 +41,7 @@ export class DataStore {
   readonly cardsApi: CardsApi
   readonly categoriesApi: CategoriesApi
   readonly merchantsApi: MerchantsApi
+  readonly sharingApi: SharingApi
   readonly fixedApi: FixedApi
   readonly ratesApi: RatesApi
   readonly capsApi: CapsApi
@@ -123,6 +125,22 @@ export class DataStore {
       remember: async (merchant, categoryId) => {
         await backend.rememberMerchant(merchant, categoryId)
         this.rememberLocally(merchant, categoryId)
+      },
+    }
+
+    this.sharingApi = {
+      createPerson: async (input) => {
+        const name = input.trim()
+        if (!name) throw new Error('A person needs a name')
+        const same = (this.state.config.data?.people ?? []).find((p) => p.name.localeCompare(name, 'es-AR', { sensitivity: 'base' }) === 0)
+        if (same) return same.id
+        const id = await backend.createPerson(name)
+        this.patchConfig((c) => ({ ...c, people: [...c.people, { id, name }].sort(byName) }))
+        return id
+      },
+      setShare: async (expense, share) => {
+        await backend.setExpenseShare({ month: expense.month, id: expense.id }, share)
+        this.applyShare(expense, share)
       },
     }
 
@@ -246,6 +264,10 @@ export class DataStore {
       const ids = new Set(refs.map((r) => r.id))
       this.patchUncategorized((list) => list.filter((i) => !ids.has(i.id)))
     }
+  }
+
+  private applyShare(expense: Expense, share: Share | null) {
+    this.patchMonth(expense.month, (m) => ({ ...m, expenses: m.expenses.map((e) => (e.id === expense.id ? { ...e, share } : e)) }))
   }
 
   private rememberLocally(merchant: string, categoryId: string) {

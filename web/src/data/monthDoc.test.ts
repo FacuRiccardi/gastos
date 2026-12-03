@@ -48,6 +48,7 @@ describe('monthDoc', () => {
       cardHolder: 'ANA',
       status: 'approved',
       categoryId: 'Super',
+      share: null,
     })
   })
 
@@ -63,6 +64,27 @@ describe('monthDoc', () => {
   it('a purchase without edits has categoryId null', () => {
     const month = toMonthData('2026-10', { ...emptyMonth, purchases: { a: purchase('2026-10-02T03:00:00Z') }, edits: { a: { note: 'x' } } })
     expect(month.expenses[0].categoryId).toBeNull()
+  })
+
+  it('reads the share of a purchase, only when it is well formed', () => {
+    const month = toMonthData('2026-10', {
+      ...emptyMonth,
+      purchases: { a: purchase('2026-10-02T03:00:00Z'), b: purchase('2026-10-03T03:00:00Z'), c: purchase('2026-10-04T03:00:00Z') },
+      edits: { a: { share: { personId: 'x', percent: 50 } }, b: { share: { personId: 'x', percent: '50' } } },
+    })
+    const share = (id: string) => month.expenses.find((e) => e.id === id)?.share
+    expect(share('a')).toEqual({ personId: 'x', percent: 50 })
+    expect(share('b')).toBeNull()
+    expect(share('c')).toBeNull()
+  })
+
+  it('reads people sorted by name, and none without the document', () => {
+    const people = toAppConfig({ people: { items: { b: { name: 'Zoe' }, a: { name: 'Ana' } } } }).people
+    expect(people).toEqual([
+      { id: 'a', name: 'Ana' },
+      { id: 'b', name: 'Zoe' },
+    ])
+    expect(toAppConfig({}).people).toEqual([])
   })
 
   it('ratesOf skips null rates', () => {
@@ -106,6 +128,7 @@ describe('monthDoc', () => {
       categories: [],
       fixedTypes: [],
       merchants: [],
+      people: [],
       months: ['2026-08', '2026-09', '2026-10'],
     })
     const full = toAppConfig({
@@ -130,6 +153,7 @@ describe('monthDoc', () => {
       categories: [{ id: 'c1', name: 'Super', color: '#fff', archived: false }],
       fixedTypes: [{ id: 'f1', name: 'Alquiler', disabled: true }],
       merchants: [{ key: 'shop', merchant: 'SHOP', categoryId: 'c1' }],
+      people: [],
       months: [],
     })
   })

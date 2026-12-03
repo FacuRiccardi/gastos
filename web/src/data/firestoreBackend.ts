@@ -8,6 +8,7 @@ import {
   runTransaction,
   setDoc,
   Timestamp,
+  updateDoc,
   writeBatch,
   type Firestore,
 } from 'firebase/firestore'
@@ -121,14 +122,15 @@ export function createFirestoreBackend(db: Firestore): Backend {
 
   return {
     async readConfig() {
-      const [cardsSnap, categories, fixedTypes, merchants, months] = await Promise.all(
-        ['cards', 'categories', 'fixedTypes', 'merchants', 'months'].map((name) => getDoc(configRef(name))),
+      const [cardsSnap, categories, fixedTypes, merchants, people, months] = await Promise.all(
+        ['cards', 'categories', 'fixedTypes', 'merchants', 'people', 'months'].map((name) => getDoc(configRef(name))),
       )
       return toAppConfig({
         cards: cardsSnap.data() ?? null,
         categories: categories.data() ?? null,
         fixedTypes: fixedTypes.data() ?? null,
         merchants: merchants.data() ?? null,
+        people: people.data() ?? null,
         months: months.data() ?? null,
       })
     },
@@ -168,6 +170,14 @@ export function createFirestoreBackend(db: Firestore): Backend {
       if (categoryId) batch.set(uncategorizedRef, toFirestore({ items: { [ref.id]: DELETE } }), { merge: true })
       else if (listAsUncategorized) batch.set(uncategorizedRef, { items: { [ref.id]: uncategorizedDoc(listAsUncategorized) } }, { merge: true })
       await batch.commit()
+    },
+    async createPerson(name) {
+      const id = crypto.randomUUID()
+      await merge('people', { items: { [id]: { name } } })
+      return id
+    },
+    async setExpenseShare(ref, share) {
+      await updateDoc(monthRef(ref.month), new FieldPath('edits', ref.id, 'share'), share ?? deleteField())
     },
     async categorizeMerchant(merchant, categoryId, refs) {
       const batch = writeBatch(db)

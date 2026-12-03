@@ -155,7 +155,7 @@ describe('App home with month documents', () => {
         },
       ],
     })
-  const expectedReads = ['config', 'config', 'config', 'config', 'config', 'uncategorized', 'month:2026-09', 'month:2026-10', 'month:2026-11']
+  const expectedReads = ['config', 'config', 'config', 'config', 'config', 'config', 'uncategorized', 'month:2026-09', 'month:2026-10', 'month:2026-11']
   const sorted = (list: string[]) => [...list].sort()
 
   async function openHome(extra: Partial<AppConfig> = {}) {

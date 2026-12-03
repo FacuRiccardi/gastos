@@ -108,6 +108,7 @@ describe('firestore backend on an empty database', () => {
       categories: [],
       fixedTypes: [],
       merchants: [],
+      people: [],
       months: [],
     })
     expect(await backend.readMonth('2026-10')).toBeNull()
@@ -190,6 +191,32 @@ describe('firestore backend on a seeded database', () => {
     await backend.setExpenseCategory({ month: '2026-10', id: 'p2' }, null, null)
     expect(await categoryOf('2026-10', 'p2')).toBeNull()
     expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['p1', 'p0'])
+  })
+
+  it('setExpenseShare writes and deletes edits.p1.share without touching purchases nor the category', async () => {
+    const db = householdDb()
+    const before = (await getDoc(doc(db, 'months/2026-10'))).data()?.purchases
+    await backend.setExpenseShare({ month: '2026-10', id: 'p2' }, { personId: 'x', percent: 40 })
+    expect((await getDoc(doc(db, 'months/2026-10'))).data()?.edits).toEqual({ p2: { category: 'c1', share: { personId: 'x', percent: 40 } } })
+    await backend.setExpenseShare({ month: '2026-10', id: 'p1' }, { personId: 'x', percent: 25 })
+    expect((await backend.readMonth('2026-10'))?.expenses.map((e) => [e.id, e.share])).toEqual([
+      ['p2', { personId: 'x', percent: 40 }],
+      ['p1', { personId: 'x', percent: 25 }],
+    ])
+    await backend.setExpenseShare({ month: '2026-10', id: 'p2' }, null)
+    expect((await getDoc(doc(db, 'months/2026-10'))).data()?.edits.p2).toEqual({ category: 'c1' })
+    expect(await categoryOf('2026-10', 'p2')).toBe('c1')
+    expect((await getDoc(doc(db, 'months/2026-10'))).data()?.purchases).toEqual(before)
+  })
+
+  it('createPerson writes config/people and readConfig returns it', async () => {
+    const zoe = await backend.createPerson('Zoe')
+    const ana = await backend.createPerson('Ana')
+    expect((await getDoc(doc(householdDb(), 'config/people'))).data()).toEqual({ items: { [zoe]: { name: 'Zoe' }, [ana]: { name: 'Ana' } } })
+    expect((await backend.readConfig()).people).toEqual([
+      { id: ana, name: 'Ana' },
+      { id: zoe, name: 'Zoe' },
+    ])
   })
 
   it('categorizeMerchant remembers the merchant and categorizes every purchase across months', async () => {
