@@ -3,7 +3,9 @@ import type { Account } from '@/cards/types'
 import type { AccountView } from '@/expenses/statements'
 import type { FixedData } from '@/fixed/fixedApi'
 import { addDays } from '@/lib/dates'
+import type { Expense } from '@/lib/expense'
 import type { Currency, Entry, Owner } from '@/money/entries'
+import { sharedByPerson } from '@/shared/sharedTotals'
 import type { Rates } from './ratesApi'
 
 // Used only when a closing date has no due date loaded.
@@ -26,7 +28,9 @@ export type Balance = {
   fixedTotal: number
   cards: { account: Account; closing: string; amount: number; usd: number }[]
   cardsUsd: number
-  // Pesos of the statements plus their dollars at the month's rate. Without a rate the dollars are left out.
+  // What other people owe for the shared purchases of these statements, in pesos.
+  cardsShared: number
+  // Pesos of the statements plus their dollars at the month's rate, minus the shared part. Without a rate the dollars are left out.
   cardsTotal: number
   missingCardsRate: boolean
   // Some statement has a currency other than pesos or dollars, which is not counted.
@@ -96,17 +100,20 @@ export function buildBalance({
   // ---- card statements due in the month
   const dueOf = (accountId: string, closing: string) => cycles.find((c) => c.accountId === accountId && c.closingDate === closing)?.dueDate ?? null
   const cards: Balance['cards'] = []
+  const cardExpenses: Expense[] = []
   let cardsForeign = false
   for (const view of views) {
     for (const tab of view.tabs) {
       if (!tab.period || dueMonthOf(tab.period.end, dueOf(view.account.id, tab.period.end)) !== month) continue
       if (Object.keys(tab.totals).some((c) => c !== 'ARS' && c !== 'USD')) cardsForeign = true
       cards.push({ account: view.account, closing: tab.period.end, amount: tab.totals.ARS ?? 0, usd: tab.totals.USD ?? 0 })
+      cardExpenses.push(...tab.cards.flatMap((c) => c.expenses))
     }
   }
   const cardsUsd = r2(cards.reduce((s, c) => s + c.usd, 0))
   const missingCardsRate = cardsUsd > 0 && !rate
-  const cardsTotal = r2(cards.reduce((s, c) => s + c.amount, 0) + (rate ? cardsUsd * rate : 0))
+  const cardsShared = sharedByPerson(cardExpenses, [], rate).total
+  const cardsTotal = r2(cards.reduce((s, c) => s + c.amount, 0) + (rate ? cardsUsd * rate : 0) - cardsShared)
 
   // ---- savings (shown, not part of the balance)
   const sum = (list: Entry[]) => {
@@ -128,6 +135,7 @@ export function buildBalance({
     fixedTotal,
     cards,
     cardsUsd,
+    cardsShared,
     cardsTotal,
     missingCardsRate,
     cardsForeign,

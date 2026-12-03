@@ -190,6 +190,11 @@ function Cards({ b }: { b: Balance }) {
             {s.missingCardsRate}
           </p>
         ))}
+      {b.cardsShared > 0 && (
+        <Row label={s.sharedPurchases} tone="income">
+          {`− ${formatMoney(b.cardsShared, 'ARS')}`}
+        </Row>
+      )}
       <Total label={s.totalCards} tone="expense">
         {formatMoney(b.cardsTotal, 'ARS')}
       </Total>

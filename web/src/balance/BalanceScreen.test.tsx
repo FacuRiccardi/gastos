@@ -113,7 +113,7 @@ describe('BalanceTab', () => {
       month('2026-09', { expenses: [purchase('p1', 1000, 'ARS'), purchase('p2', 10, 'USD')] }),
       month('2026-11', { rate }),
     ]
-    const renderCards = (rate: number | null) => {
+    const renderCards = (rate: number | null, months = cardMonths(rate)) => {
       const backend = createFakeBackend({
         config: {
           cards: {
@@ -125,9 +125,9 @@ describe('BalanceTab', () => {
             ],
           },
         },
-        months: cardMonths(rate),
+        months,
       })
-      render(
+      return render(
         <DataProvider store={new DataStore(backend)}>
           <BalanceTab />
         </DataProvider>,
@@ -142,6 +142,26 @@ describe('BalanceTab', () => {
       expect(block.getByText(plain(s.cardsEquivalentArs(formatMoney(10, 'USD'))))).toBeInTheDocument()
       expect(block.getByText(ars(15000))).toBeInTheDocument()
       expect(block.getByText(ars(16000))).toBeInTheDocument()
+    })
+
+    it('shows what is shared in green before the total, and nothing when no purchase is shared', async () => {
+      const share = { personId: 'pa', percent: 50 }
+      const sharedMonths = [
+        month('2026-09', { expenses: [{ ...purchase('p1', 30000, 'ARS'), share }, { ...purchase('p2', 10, 'USD'), share }] }),
+        month('2026-11', { rate: 1500 }),
+      ]
+      const { unmount } = renderCards(1500, sharedMonths)
+      await screen.findByRole('region', { name: s.title })
+      const label = within(cardsBlock()).getByText(s.sharedPurchases)
+      const value = within(cardsBlock()).getByText(plain(`− ${formatMoney(22500, 'ARS')}`))
+      expect(value).toHaveClass('text-green-600')
+      expect(label.compareDocumentPosition(within(cardsBlock()).getByText(s.totalCards)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(within(cardsBlock()).getByText(ars(22500))).toBeInTheDocument()
+      unmount()
+
+      renderCards(1500)
+      await screen.findByRole('region', { name: s.title })
+      expect(within(cardsBlock()).queryByText(s.sharedPurchases)).not.toBeInTheDocument()
     })
 
     it('without a rate asks for it and leaves the dollars out of the total', async () => {

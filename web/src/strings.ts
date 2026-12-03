@@ -129,6 +129,7 @@ export const strings = {
     cardsForeign: 'No incluye los gastos en otras monedas.',
     cardsEquivalentArs: (usd: string) => `Equivalente ARS (${usd})`,
     missingCardsRate: 'Cargá el TC de este mes para sumar los dólares de las tarjetas al total.',
+    sharedPurchases: 'Compras compartidas',
     totalCards: 'TOTAL TARJETAS (ARS)',
   },
   fixed: {

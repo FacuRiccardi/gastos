@@ -191,6 +191,41 @@ describe('buildBalance cards', () => {
     })
   })
 
+  describe('shared purchases', () => {
+    const half = { personId: 'pa', percent: 50 }
+    const shared = [
+      expense({ amount: 30000, share: half, purchaseDate: new Date('2026-09-20T15:00:00Z') }),
+      expense({ amount: 10, currency: 'USD', share: half, purchaseDate: new Date('2026-09-21T15:00:00Z') }),
+    ]
+
+    it('subtracts the shared part of the statements due in the month, with the dollars at the rate', () => {
+      const b = run({ rates: { '2026-11': 1500 } }, shared, cyc)
+      expect(b.cardsShared).toBe(22500)
+      expect(b.cardsTotal).toBe(30000 + 15000 - 22500)
+    })
+
+    it('leaves the shared dollars out without a rate', () => {
+      const b = run({}, shared, cyc)
+      expect(b.cardsShared).toBe(15000)
+      expect(b.cardsTotal).toBe(15000)
+    })
+
+    it('ignores the shared purchases of a statement due in another month', () => {
+      const b = run({ rates: { '2026-11': 1500 }, month: '2026-12' }, shared, cyc)
+      expect(b.cardsShared).toBe(0)
+    })
+
+    it('is zero when nothing is shared', () => {
+      expect(run({}, list, cyc).cardsShared).toBe(0)
+    })
+
+    it('the balance uses the total without the shared part', () => {
+      const b = run({ incomes: [entry({ owner: 'Ana', amount: 100000 })], rates: { '2026-11': 1500 } }, shared, cyc)
+      expect(b.expensesTotal).toBe(22500)
+      expect(b.balance).toBe(77500)
+    })
+  })
+
   it('balance is income minus fixed expenses minus cards', () => {
     const b = run({ incomes: [entry({ owner: 'Ana', amount: 2000000 })], fixed }, list, cyc)
     expect(b.expensesTotal).toBe(581000.5)
