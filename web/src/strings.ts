@@ -296,6 +296,9 @@ export const strings = {
     merchantsAria: (name: string) => `Comercios de ${name}`,
     tapForDetail: 'Tocá una categoría para ver en qué comercios se gastó.',
   },
+  shared: {
+    unknownPerson: 'Persona desconocida',
+  },
   cards: {
     error: 'No se pudieron cargar las tarjetas.',
     apiError: 'No se pudo guardar el cambio. Probá de nuevo.',
