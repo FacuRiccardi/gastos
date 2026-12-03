@@ -10,6 +10,7 @@ import { CategoryCharts } from '@/expenses/CategoryCharts'
 import { formatCalendarDate } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import { formatMoney } from '@/lib/format'
+import type { Sharing } from '@/shared/types'
 import { strings } from '@/strings'
 import { capFor, capLevel, type CapLevel, type PeriodGroup } from './homePeriods'
 
@@ -93,6 +94,7 @@ export function PeriodCard({
   caps,
   categories,
   onCategoryChange,
+  sharing,
   title,
   showBadge,
   headerAction,
@@ -103,6 +105,7 @@ export function PeriodCard({
   caps: Record<string, number>
   categories: Category[]
   onCategoryChange: (expense: Expense, categoryId: string | null) => void
+  sharing?: Sharing
   // A custom title (Gastos names the card after the month); by default "Período actual" / "Período cerrado".
   title?: string
   // Whether to mark a closed period with the "Cerrado" label (defaults to yes for closed ones).
@@ -126,7 +129,7 @@ export function PeriodCard({
         {group.accounts.map(({ account, tab }) => (
           <section key={account.id} aria-label={strings.cards.accountTitle(account.name)}>
             <h3 className="mb-1 text-base font-semibold">{strings.cards.accountTitle(account.name)}</h3>
-            <CardsAccordion tab={tab} categories={categories} onCategoryChange={onCategoryChange} />
+            <CardsAccordion tab={tab} categories={categories} onCategoryChange={onCategoryChange} sharing={sharing} />
           </section>
         ))}
       </div>

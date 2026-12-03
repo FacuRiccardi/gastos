@@ -1,6 +1,7 @@
 import type { Category } from '@/categories/types'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import type { Expense } from '@/lib/expense'
+import type { Sharing } from '@/shared/types'
 import { strings } from '@/strings'
 import { PurchasesTable } from './PurchasesTable'
 import type { TabView } from './statements'
@@ -11,10 +12,12 @@ export function CardsAccordion({
   tab,
   categories,
   onCategoryChange,
+  sharing,
 }: {
   tab: TabView
   categories?: Category[]
   onCategoryChange?: (expense: Expense, categoryId: string | null) => void
+  sharing?: Sharing
 }) {
   return (
   <Accordion multiple>
@@ -50,7 +53,7 @@ export function CardsAccordion({
               </span>
             </span>
           </AccordionTrigger>
-          <AccordionContent>{c.count > 0 && <PurchasesTable expenses={c.expenses} categories={categories} onCategoryChange={onCategoryChange} />}</AccordionContent>
+          <AccordionContent>{c.count > 0 && <PurchasesTable expenses={c.expenses} categories={categories} onCategoryChange={onCategoryChange} sharing={sharing} />}</AccordionContent>
         </AccordionItem>
       )
     })}

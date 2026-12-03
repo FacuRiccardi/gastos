@@ -6,12 +6,14 @@ import { capsOf, expensesOf, ratesOf } from '@/data/monthDoc'
 import { groupMonths, offeredMonths } from '@/data/monthsFor'
 import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
+import { useSharing } from '@/shared/useSharing'
 import { MonthExpenses } from './MonthExpenses'
 import { PurchaseHistory } from './PurchaseHistory'
 import { defaultMonth } from './statements'
 
 export function ExpensesTab({ onCategoryChange }: { onCategoryChange: (expense: Expense, categoryId: string | null) => void }) {
   const config = useConfig()
+  const sharing = useSharing()
   const today = buenosAiresDay(new Date())
   const [picked, setPicked] = useState<string | null>(null)
 
@@ -39,6 +41,7 @@ export function ExpensesTab({ onCategoryChange }: { onCategoryChange: (expense: 
         rates={data?.rates ?? {}}
         loading={!data}
         onCategoryChange={onCategoryChange}
+        sharing={sharing}
       />
       <PurchaseHistory onCategoryChange={onCategoryChange} />
     </div>

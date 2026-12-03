@@ -11,6 +11,7 @@ import { buenosAiresDay } from '@/lib/dates'
 import { useIsPhone } from '@/lib/useMediaQuery'
 import type { Expense } from '@/lib/expense'
 import { OWNERS, type Entry } from '@/money/entries'
+import type { Sharing } from '@/shared/types'
 import { strings } from '@/strings'
 import type { Caps } from './capsApi'
 import { buildHomePeriods, previousMonthTotal, type PeriodGroup } from './homePeriods'
@@ -59,6 +60,7 @@ export function HomeScreen({
   uncategorizedCount,
   newCards,
   onCategoryChange,
+  sharing,
   onNavigate,
 }: {
   expenses: Expense[]
@@ -71,6 +73,7 @@ export function HomeScreen({
   uncategorizedCount: number
   newCards: DetectedCard[]
   onCategoryChange: (expense: Expense, categoryId: string | null) => void
+  sharing?: Sharing
   onNavigate: (tab: 'toCategorize' | 'fixed' | 'money' | 'cards') => void
 }) {
   const phone = useIsPhone()
@@ -128,6 +131,7 @@ export function HomeScreen({
             caps={caps}
             categories={categories}
             onCategoryChange={onCategoryChange}
+            sharing={sharing}
             previous={previousMonthTotal(views, cards.cycles, g.month, today, rates)}
           />
         ))

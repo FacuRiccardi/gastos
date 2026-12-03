@@ -10,6 +10,7 @@ import { groupForMonth, previousMonthTotal } from '@/home/homePeriods'
 import { PeriodCard } from '@/home/PeriodCard'
 import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
+import type { Sharing } from '@/shared/types'
 import { strings } from '@/strings'
 import { buildAccountViews } from './statements'
 
@@ -25,6 +26,7 @@ export function MonthExpenses({
   rates,
   loading,
   onCategoryChange,
+  sharing,
 }: {
   months: MonthId[]
   month: MonthId
@@ -36,6 +38,7 @@ export function MonthExpenses({
   rates: Rates
   loading: boolean
   onCategoryChange: (expense: Expense, categoryId: string | null) => void
+  sharing?: Sharing
 }) {
   const views = useMemo(() => buildAccountViews(expenses, cards), [expenses, cards])
   const today = buenosAiresDay(new Date())
@@ -82,6 +85,7 @@ export function MonthExpenses({
       caps={caps}
       categories={categories}
       onCategoryChange={onCategoryChange}
+      sharing={sharing}
       title={strings.gastos.periodOf(strings.gastos.monthLabel(month))}
       showBadge={false}
       alwaysShowMovements

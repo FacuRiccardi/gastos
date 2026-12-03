@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useConfig, useMonths } from '@/data/DataProvider'
 import { expensesOf } from '@/data/monthDoc'
 import type { MonthData } from '@/data/types'
+import { useSharing } from '@/shared/useSharing'
 import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import { strings } from '@/strings'
@@ -27,6 +28,7 @@ export function PurchaseHistory({ onCategoryChange }: { onCategoryChange: Catego
 
 function HistoryList({ onCategoryChange }: { onCategoryChange: CategoryChange }) {
   const config = useConfig()
+  const sharing = useSharing()
   const current = buenosAiresDay(new Date()).slice(0, 7)
   const all = useMemo(() => (config.data ? historyMonths(config.data.months, current) : null), [config.data, current])
   const [count, setCount] = useState(1)
@@ -53,7 +55,7 @@ function HistoryList({ onCategoryChange }: { onCategoryChange: CategoryChange })
 
   return (
     <>
-      <PurchasesTable expenses={expenses} categories={config.data?.categories} onCategoryChange={onCategoryChange} cardOf={cardOf} />
+      <PurchasesTable expenses={expenses} categories={config.data?.categories} onCategoryChange={onCategoryChange} cardOf={cardOf} sharing={sharing} />
       {more || loading ? (
         <Button variant="outline" className="justify-self-center" disabled={loading} onClick={() => setCount(count + 1)}>
           {s.loadPrevious}

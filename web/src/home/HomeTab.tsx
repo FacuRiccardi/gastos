@@ -5,6 +5,7 @@ import { ScreenError } from '@/components/ScreenError'
 import { useConfig, useMonths, useUncategorized } from '@/data/DataProvider'
 import { capsOf, entriesOf, expensesOf, fixedOf, ratesOf } from '@/data/monthDoc'
 import { homeMonths } from '@/data/monthsFor'
+import { useSharing } from '@/shared/useSharing'
 import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import { HomeScreen } from './HomeScreen'
@@ -18,6 +19,7 @@ export function HomeTab({
 }) {
   const config = useConfig()
   const uncategorized = useUncategorized()
+  const sharing = useSharing()
   const today = buenosAiresDay(new Date())
   const ids = config.data ? homeMonths(config.data.cards, config.data.months, today) : null
   const months = useMonths(ids)
@@ -52,6 +54,7 @@ export function HomeTab({
       uncategorizedCount={uncategorized.data?.length ?? 0}
       newCards={data.newCards}
       onCategoryChange={onCategoryChange}
+      sharing={sharing}
       onNavigate={onNavigate}
     />
   )

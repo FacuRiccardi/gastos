@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Expense } from '@/lib/expense'
 import { strings } from '@/strings'
 import { PurchasesTable } from './PurchasesTable'
@@ -52,5 +52,39 @@ describe('PurchasesTable', () => {
   it('formats a zero amount', () => {
     render(<PurchasesTable expenses={[expense({ merchant: 'CERO', amount: 0, status: 'rejected' })]} />)
     expect(screen.getByText('CERO').closest('tr')).toHaveTextContent('0,00')
+  })
+})
+
+describe('PurchasesTable sharing', () => {
+  const sharing = { people: [{ id: 'pa', name: 'Cuñada' }], api: { createPerson: vi.fn(), setShare: vi.fn() } }
+
+  it('shows the share summary and a pressed button on a shared purchase, an unpressed one on the rest', () => {
+    render(
+      <PurchasesTable
+        sharing={sharing}
+        expenses={[expense({ merchant: 'COMPARTIDA', share: { personId: 'pa', percent: 50 } }), expense({ merchant: 'PROPIA' })]}
+      />,
+    )
+    const shared = screen.getByText('COMPARTIDA').closest('tr') as HTMLElement
+    expect(within(shared).getByText('50% · Cuñada')).toBeInTheDocument()
+    expect(within(shared).getByRole('button', { name: strings.shared.shareAria('COMPARTIDA') })).toHaveAttribute('aria-pressed', 'true')
+    const own = screen.getByText('PROPIA').closest('tr') as HTMLElement
+    expect(within(own).getByRole('button', { name: strings.shared.shareAria('PROPIA') })).toHaveAttribute('aria-pressed', 'false')
+    expect(own).not.toHaveTextContent('%')
+  })
+
+  it('names a person that is not loaded as unknown', () => {
+    render(<PurchasesTable sharing={sharing} expenses={[expense({ share: { personId: 'zz', percent: 20 } })]} />)
+    expect(screen.getByText(`20% · ${strings.shared.unknownPerson}`)).toBeInTheDocument()
+  })
+
+  it('gives a rejected purchase no button', () => {
+    render(<PurchasesTable sharing={sharing} expenses={[expense({ merchant: 'RECHAZADA', amount: 0, status: 'rejected' })]} />)
+    expect(screen.queryByRole('button', { name: strings.shared.shareAria('RECHAZADA') })).not.toBeInTheDocument()
+  })
+
+  it('has no button without sharing', () => {
+    render(<PurchasesTable expenses={[expense({ merchant: 'SIN' })]} />)
+    expect(screen.queryByRole('button', { name: strings.shared.shareAria('SIN') })).not.toBeInTheDocument()
   })
 })

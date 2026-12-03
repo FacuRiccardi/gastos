@@ -10,3 +10,5 @@ export interface SharingApi {
   // null = not shared
   setShare(expense: Expense, share: Share | null): Promise<void>
 }
+
+export type Sharing = { people: Person[]; api: SharingApi }
