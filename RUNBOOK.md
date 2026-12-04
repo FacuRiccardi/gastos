@@ -116,6 +116,45 @@ Manual one-time steps. Use your own project ID wherever `<project-id>` appears; 
    Tokens expire after one hour and are as sensitive as a password: do not paste them anywhere.
 8. **Revoking access:** `node scripts/grant-access.js --revoke <email>`. A token that was already issued keeps working for up to one hour, so the person can still read data until it expires.
 
+### Automatic deploy from GitHub
+
+`.github/workflows/deploy.yml` runs the tests and deploys the site and the rules on every push to `main` (and by hand from the Actions tab). It signs in to Google with Workload Identity Federation: no key is stored in GitHub. One-time setup, in a shell on macOS/Linux (needs `gcloud auth login` and `gh auth login`):
+
+```bash
+PROJECT_ID=<project-id>
+REPO=<owner>/<repo>
+PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
+SA=github-deploy@$PROJECT_ID.iam.gserviceaccount.com
+
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com --project $PROJECT_ID
+
+# The account the workflow acts as, with only what a hosting + rules deploy needs
+gcloud iam service-accounts create github-deploy --display-name="GitHub deploy" --project $PROJECT_ID
+for role in roles/firebasehosting.admin roles/firebaserules.admin roles/serviceusage.serviceUsageConsumer roles/serviceusage.serviceUsageViewer; do
+  gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$SA" --role=$role --condition=None
+done
+
+# Trust GitHub's tokens, but only from this repository's main branch
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub" --project $PROJECT_ID
+gcloud iam workload-identity-pools providers create-oidc deploy \
+  --location=global --workload-identity-pool=github --project $PROJECT_ID \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding $SA --project $PROJECT_ID \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+
+# What the workflow reads (repository variables, not secrets: they all end up in the public site anyway)
+gh variable set GCP_PROJECT_ID --repo $REPO --body "$PROJECT_ID"
+gh variable set WIF_PROVIDER --repo $REPO --body "projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/deploy"
+gh variable set DEPLOY_SERVICE_ACCOUNT --repo $REPO --body "$SA"
+```
+
+Then set the build values the same way (`gh variable set <NAME> --repo $REPO --body "<value>"`): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_APP_ID` (shown by `firebase apps:sdkconfig WEB --project $PROJECT_ID`), `VITE_APPCHECK_SITE_KEY` and `VITE_OWNERS`, with the same values as `web/.env`.
+
+If a deploy fails with a permission error, the message names the missing permission: grant the role that has it to `$SA`.
+
 ### Web app collections
 
 The app stores everything in a few documents instead of one collection per kind of data (the web only does one-off reads, no listeners):
