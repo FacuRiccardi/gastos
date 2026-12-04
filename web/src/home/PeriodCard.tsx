@@ -20,7 +20,7 @@ const s = strings.home
 // A thin line at the top of a row, inset from both sides.
 const separator = 'relative after:absolute after:inset-x-3 after:top-0 after:h-px after:bg-border'
 
-// ---- Spending cap: the bar fills with the total to pay
+// ---- Spending cap: the bar fills with what was spent, without the shared part
 const barColor: Record<CapLevel, string> = { green: 'bg-green-500', yellow: 'bg-yellow-400', orange: 'bg-orange-500', red: 'bg-red-600' }
 
 function CapBar({ total, cap }: { total: number; cap: number }) {
@@ -95,7 +95,7 @@ function SharedSummary({ shared }: { shared: ReturnType<typeof sharedByPerson> }
   return (
     <div className="grid gap-1">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1 self-start text-xs text-muted-foreground">
-        {s.includesShared(formatMoney(shared.total, 'ARS'))}
+        {s.sharedLine(formatMoney(shared.total, 'ARS'))}
         <ChevronDownIcon aria-hidden className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
@@ -146,6 +146,7 @@ export function PeriodCard({
   const heading = title ?? (closed ? s.closedTitle : s.currentTitle)
   const breakdown = buildBreakdown(group.expenses, categories, { uncategorized: strings.categories.uncategorized, minor: strings.gastos.minorCategories }, group.rate?.rate ?? null)
   const shared = sharedByPerson(group.expenses, sharing?.people ?? [], group.rate?.rate ?? null)
+  const spent = Math.round((group.total - shared.total) * 100) / 100
   const movements =
     group.expenses.length === 0 ? (
       <p className="text-sm text-muted-foreground">{strings.gastos.noPurchases}</p>
@@ -170,11 +171,14 @@ export function PeriodCard({
           {headerAction}
         </div>
         <p className="flex items-center gap-1 text-sm text-muted-foreground">
-          {s.totalToPay}
+          {s.totalSpent}
           {group.foreign && <InfoTip text={s.foreignNote} label={strings.moreInfo} />}
         </p>
-        <p className="text-3xl font-semibold tabular-nums" data-testid="home-total">
-          {formatMoney(group.total, 'ARS')}
+        <p className="text-3xl font-semibold tabular-nums" data-testid="home-spent">
+          {formatMoney(spent, 'ARS')}
+        </p>
+        <p className="text-sm text-muted-foreground tabular-nums" data-testid="home-total">
+          {s.totalToPay}: {formatMoney(group.total, 'ARS')}
         </p>
         {group.usd > 0 && group.rate && (
           <p className="text-xs text-muted-foreground">{s.includesUsd(formatMoney(group.usd, 'USD'), formatMoney(group.rate.rate, 'ARS'), strings.gastos.monthLabel(group.rate.month), group.rate.exact)}</p>
@@ -199,7 +203,7 @@ export function PeriodCard({
         </ul>
 
         {cap ? (
-          <CapBar total={group.total} cap={cap.amount} />
+          <CapBar total={spent} cap={cap.amount} />
         ) : (
           <p className="text-sm text-muted-foreground">{s.noCap(strings.gastos.monthLabel(group.month))}</p>
         )}

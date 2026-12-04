@@ -49,6 +49,7 @@ describe('PeriodCard', () => {
   it('shows the title, the total to pay and the account line', () => {
     renderCard(currentGroup(1500), { '2026-11': 10000 })
     const card = screen.getByRole('region', { name: strings.home.currentTitle })
+    expect(within(card).getByTestId('home-spent')).toHaveTextContent('1.500,00')
     expect(within(card).getByTestId('home-total')).toHaveTextContent('1.500,00')
     expect(within(card).getByText(/Cuenta de ejemplo/)).toBeInTheDocument()
     expect(within(card).queryByText(strings.home.closedBadge)).not.toBeInTheDocument()
@@ -159,13 +160,13 @@ describe('PeriodCard', () => {
 describe('PeriodCard shared purchases', () => {
   const sharing = { people: [{ id: 'p1', name: 'Cuñada' }], api: { createPerson: vi.fn(), setShare: vi.fn() } }
   const shared = (over: Partial<Expense> = {}) => expense({ amount: 30000, merchant: 'COMPARTIDA', share: { personId: 'p1', percent: 50 }, ...over })
-  const line = strings.home.includesShared(formatMoney(15000, 'ARS'))
+  const line = strings.home.sharedLine(formatMoney(15000, 'ARS'))
 
   it('says how much of the period is shared and lists what each person owes when opened', async () => {
     const user = userEvent.setup()
     renderCard(currentGroup(100, [shared()]), { '2026-11': 100000 }, { sharing })
     const toggle = screen.getByRole('button', { name: line })
-    expect(line).toMatch(/^Incluye .*15\.000,00 de gastos compartidos$/)
+    expect(line).toMatch(/^Gastos compartidos: .*15\.000,00$/)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Cuñada')).not.toBeInTheDocument()
     await user.click(toggle)
@@ -176,18 +177,27 @@ describe('PeriodCard shared purchases', () => {
 
   it('shows nothing when no purchase is shared', () => {
     renderCard(currentGroup(100), { '2026-11': 100000 }, { sharing })
-    expect(screen.queryByText(/de gastos compartidos/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Gastos compartidos/)).not.toBeInTheDocument()
   })
 
-  it('does not change the total to pay', () => {
+  it('shows the total spent without the shared part, and the total to pay below it', () => {
     renderCard(currentGroup(100, [shared()]), { '2026-11': 100000 }, { sharing })
+    expect(screen.getByText(strings.home.totalSpent)).toBeInTheDocument()
+    expect(screen.getByTestId('home-spent')).toHaveTextContent('15.100,00')
+    expect(screen.getByTestId('home-total')).toHaveTextContent(strings.home.totalToPay)
     expect(screen.getByTestId('home-total')).toHaveTextContent('30.100,00')
+  })
+
+  it('fills the cap bar with the total spent without the shared part', () => {
+    renderCard(currentGroup(100, [shared()]), { '2026-11': 100000 }, { sharing })
+    expect(screen.getByText('15%')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: strings.home.capProgressAria })).toHaveAttribute('aria-valuenow', '15')
   })
 
   it('converts a shared dollar purchase with the rate of the group', () => {
     const group = { ...currentGroup(100, [shared({ amount: 10, currency: 'USD' })]), rate: { rate: 1200, month: '2026-11', exact: true } }
     renderCard(group, {}, { sharing })
-    expect(screen.getByRole('button', { name: strings.home.includesShared(formatMoney(6000, 'ARS')) })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: strings.home.sharedLine(formatMoney(6000, 'ARS')) })).toBeInTheDocument()
   })
 })
 
