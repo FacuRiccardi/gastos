@@ -68,7 +68,7 @@ Detalles:
 - El comercio viene con espacios de relleno al final.
 - No dice si la tarjeta es de crédito o débito. Todas las tarjetas vistas son de crédito.
 - El cuerpo declara mal su codificación: los acentos llegan rotos si se decodifica con el charset declarado. El parser no debe depender de los acentos (usar `.` o clases como en `d.a`).
-- No hay ejemplos de compras en dólares en la muestra (Netflix, Spotify y HBO llegan en pesos). Un formato de moneda desconocido debe fallar como `ParseError` (alerta), no guardarse mal. No se pierde: el mail queda con la etiqueta y, cuando se agregue ese formato al parser, `scripts/reprocess.js` lo carga. *(Decisión mía.)*
+- Las compras en dólares vienen con `U$S` en lugar de `$` (5 en la muestra: Despegar, Google Cloud, una posada, una tienda online) y se guardan con `currency: 'USD'`, como ya hacía BBVA. Cualquier otro formato de moneda falla como `ParseError` (alerta) y no se pierde: el mail queda con la etiqueta y `scripts/reprocess.js` lo carga cuando se agregue ese formato.
 - Tarjetas vistas: 0861 (titular Facundo, avisa a los dos), 0879 (Mailen), 9189 (Facundo), 8583 (Mailen).
 
 Las fixtures de tests deben salir de mails reales con los datos personales reemplazados, como las de BBVA.
@@ -99,7 +99,7 @@ Para la ingesta de Payway hay un solo camino razonable: parser nuevo, ID armado 
 | `purchaseDate` | `YYYY-MM-DD` |
 | `purchaseTime` | `HH:MM` |
 | `merchant` | sin los espacios de relleno |
-| `amount`, `currency` | total de la compra; `ARS` para `$` |
+| `amount`, `currency` | total de la compra; `ARS` para `$`, `USD` para `U$S` |
 | `installments` | N si dice "en N cuotas", si no 1 |
 | `cardLast4` | |
 | `cardType` | siempre `credit` |
