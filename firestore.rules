@@ -45,6 +45,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Installment plans: `plans` is written only by the ingestion service, the web writes `edits`.
+    match /config/installments {
+      allow read: if isHousehold();
+      allow create: if isHousehold()
+        && request.resource.data.keys().hasOnly(['plans', 'edits'])
+        && (!('plans' in request.resource.data)
+          || (request.resource.data.plans is map && request.resource.data.plans.size() == 0));
+      allow update: if isHousehold()
+        && request.resource.data.keys().hasOnly(['plans', 'edits'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plans']);
+      allow delete: if false;
+    }
+
     match /config/months {
       allow read: if isHousehold();
       allow create, update: if isHousehold()
