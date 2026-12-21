@@ -1,11 +1,9 @@
 import * as cheerio from 'cheerio';
 
-export class ParseError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'ParseError';
-  }
-}
+import { ParseError } from './errors.js';
+
+// Re-exported until the BBVA parser is removed.
+export { ParseError };
 
 const DATE = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 const MONEY = /^([A-Z]{3})\s+(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})$/;
