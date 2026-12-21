@@ -16,7 +16,7 @@ import type { CardsApi } from '../cards/cardsApi'
 import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Backend, PurchaseRef } from './backend'
-import { toAppConfig, toMonthData, toUncategorized } from './monthDoc'
+import { toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { MonthId, UncategorizedItem } from './types'
 
@@ -50,8 +50,8 @@ function applied(base: Patch, patch: Patch): Patch {
 const emptyMonth = { purchases: {}, edits: {}, incomes: {}, savings: {}, fixed: {} }
 
 function uncategorizedDoc(item: UncategorizedItem): Raw {
-  const { month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder } = item
-  return { month, merchant, amount, currency, purchaseDate: Timestamp.fromDate(purchaseDate), cardLast4, cardType, cardHolder }
+  const { month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder, installment } = item
+  return { month, merchant, amount, currency, purchaseDate: Timestamp.fromDate(purchaseDate), cardLast4, cardType, cardHolder, ...withInstallment(installment) }
 }
 
 export function createFirestoreBackend(db: Firestore): Backend {

@@ -27,6 +27,13 @@ export interface PlansApi {
   setEdit(plan: Plan, edit: PlanEdit): Promise<void>
 }
 
+/** Whether `id` is `<plan.id>_<k>`, an installment of `plan` (1 <= k <= count). */
+export function isInstallmentOf(plan: Plan, id: string): boolean {
+  if (!id.startsWith(`${plan.id}_`)) return false
+  const k = id.slice(plan.id.length + 1)
+  return /^[1-9]\d*$/.test(k) && Number(k) <= plan.count
+}
+
 /** The installments of `plan` already created: `<id>_1` … `<id>_<created>`, each in the month of its date. */
 export function installmentRefs(plan: Plan): PurchaseRef[] {
   return Array.from({ length: plan.created }, (_, i) => ({ month: monthOfDay(installmentDate(plan.firstDate, i + 1)), id: `${plan.id}_${i + 1}` }))

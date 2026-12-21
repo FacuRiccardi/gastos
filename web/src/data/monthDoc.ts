@@ -34,6 +34,9 @@ function toInstallment(value: unknown): Expense['installment'] {
   return typeof i?.plan === 'string' && typeof i.number === 'number' && typeof i.of === 'number' ? { plan: i.plan, number: i.number, of: i.of } : null
 }
 
+// The `installment` key only when there is one, so plain purchases keep their shape.
+export const withInstallment = (installment: Expense['installment']) => (installment ? { installment } : {})
+
 function toEntry(id: string, d: Raw): Entry {
   return { id, amount: d.amount as number, currency: d.currency as Entry['currency'], date: d.date as string, ...(d.owner ? { owner: d.owner as string } : {}) }
 }
@@ -156,6 +159,7 @@ export function toUncategorized(raw: Raw | null | undefined): UncategorizedItem[
         cardLast4: d.cardLast4 as string,
         cardType: d.cardType as UncategorizedItem['cardType'],
         cardHolder: d.cardHolder as string,
+        ...withInstallment(toInstallment(d.installment)),
       }),
     )
     .sort(newestFirst)
@@ -176,6 +180,7 @@ export function expenseToUncategorized(e: Expense): UncategorizedItem {
     cardLast4: e.cardLast4,
     cardType: e.cardType,
     cardHolder: e.cardHolder,
+    ...withInstallment(e.installment),
   }
 }
 

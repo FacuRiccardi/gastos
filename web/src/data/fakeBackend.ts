@@ -4,7 +4,7 @@ import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Entry } from '../money/entries'
 import type { Backend } from './backend'
-import { toAppConfig, toMonthData, toUncategorized } from './monthDoc'
+import { toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { AppConfig, MonthData, MonthId, UncategorizedItem } from './types'
 
@@ -36,7 +36,7 @@ function mergeInto(target: Patch, patch: Patch) {
 
 const entryDoc = ({ amount, currency, date, owner }: Omit<Entry, 'id'>) => ({ amount, currency, date, ...(owner ? { owner } : {}) })
 
-const uncategorizedDoc = ({ month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder }: UncategorizedItem) => ({
+const uncategorizedDoc = ({ month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder, installment }: UncategorizedItem) => ({
   month,
   merchant,
   amount,
@@ -45,6 +45,7 @@ const uncategorizedDoc = ({ month, merchant, amount, currency, purchaseDate, car
   cardLast4,
   cardType,
   cardHolder,
+  ...withInstallment(installment),
 })
 
 function monthDoc(m: MonthData): Patch {

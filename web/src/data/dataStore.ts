@@ -6,7 +6,7 @@ import type { CategoriesApi } from '../categories/categoriesApi'
 import type { FixedApi } from '../fixed/fixedApi'
 import type { CapsApi } from '../home/capsApi'
 import { installmentAmounts, installmentDate } from '../installments/math'
-import { installmentRefs, type Plan, type PlanEdit, type PlansApi } from '../installments/types'
+import { installmentRefs, isInstallmentOf, type Plan, type PlanEdit, type PlansApi } from '../installments/types'
 import type { Expense } from '../lib/expense'
 import { counts } from '../lib/status'
 import { merchantKey } from '../merchants/merchantKey'
@@ -262,9 +262,13 @@ export class DataStore {
     this.applyCategory(refs, categoryId)
   }
 
+  // The plan of an installment. Without `installment` (uncategorized items stored before it was kept there), an id
+  // `<plan.id>_<k>` of a loaded plan still identifies it.
   private planOf(expense: Expense): Plan | null {
+    const plans = this.state.config.data?.plans ?? []
     const id = expense.installment?.plan
-    return (id && this.state.config.data?.plans.find((p) => p.id === id)) || null
+    if (id) return plans.find((p) => p.id === id) ?? null
+    return plans.find((p) => isInstallmentOf(p, expense.id)) ?? null
   }
 
   /**
@@ -312,7 +316,8 @@ export class DataStore {
       const k = Number(ref.id.slice(plan.id.length + 1))
       const date = installmentDate(plan.firstDate, k)
       const { merchant, currency, cardLast4, cardType, cardHolder } = plan
-      return [{ id: ref.id, month: monthOfDay(date), merchant, amount: amounts[k - 1], currency, purchaseDate: new Date(`${date}T00:00:00-03:00`), cardLast4, cardType, cardHolder }]
+      const installment = { plan: plan.id, number: k, of: plan.count }
+      return [{ id: ref.id, month: monthOfDay(date), merchant, amount: amounts[k - 1], currency, purchaseDate: new Date(`${date}T00:00:00-03:00`), cardLast4, cardType, cardHolder, installment }]
     })
   }
 

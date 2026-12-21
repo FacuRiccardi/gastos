@@ -256,4 +256,15 @@ describe('monthDoc', () => {
     expect(expenseToUncategorized(expense)).toEqual(item)
     expect(expensesOf([toMonthData('2026-10', emptyMonth)])).toEqual([])
   })
+
+  it('keeps the installment of an uncategorized cuota end to end', () => {
+    const installment = { plan: 'pl', number: 2, of: 6 }
+    const raw = { month: '2026-10', merchant: 'SHOP', amount: 1, currency: 'ARS', purchaseDate: ts('2026-10-02T03:00:00Z'), cardLast4: '1234', cardType: 'credit', cardHolder: 'ANA' }
+    const [cuota] = toUncategorized({ items: { pl_2: { ...raw, installment } } })
+    expect(cuota.installment).toEqual(installment)
+    expect(uncategorizedToExpense(cuota).installment).toEqual(installment)
+    expect(expenseToUncategorized(uncategorizedToExpense(cuota))).toEqual(cuota)
+    const [plain] = toUncategorized({ items: { p1: raw } })
+    expect('installment' in plain).toBe(false)
+  })
 })

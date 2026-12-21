@@ -45,4 +45,6 @@ export type UncategorizedItem = {
   cardLast4: string
   cardType: 'credit' | 'debit'
   cardHolder: string
+  // Set when the purchase is an installment (cuota): categorizing it goes through its plan.
+  installment?: { plan: string; number: number; of: number } | null
 }

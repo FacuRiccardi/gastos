@@ -332,6 +332,39 @@ describe('DataStore installments', () => {
     expect((await backend.readConfig()).merchants).toContainEqual({ key: 'tienda', merchant: 'TIENDA', categoryId: 'c2' })
   })
 
+  it.each([
+    ['with its installment', true],
+    ['stored before uncategorized items kept the installment', false],
+  ])('categorizing a cuota from "Por categorizar" (%s) edits the plan and every created installment', async (_, keepsInstallment) => {
+    const cuotaItem = (k: number, monthId: string): UncategorizedItem => ({
+      ...item(`pl_${k}`, monthId, 'TIENDA'),
+      ...(keepsInstallment ? { installment: { plan: 'pl', number: k, of: 6 } } : {}),
+    })
+    const backend = createFakeBackend({
+      config: { plans: [plan] },
+      months: [
+        month('2026-09', { expenses: [cuota(1, '2026-09')] }),
+        month('2026-10', { expenses: [cuota(2, '2026-10')] }),
+        month('2026-11', { expenses: [cuota(3, '2026-11'), expense('p9', '2026-11', 'OTRO')] }),
+      ],
+      uncategorized: [cuotaItem(1, '2026-09'), cuotaItem(2, '2026-10'), cuotaItem(3, '2026-11'), item('p9', '2026-11', 'OTRO')],
+    })
+    const store = new DataStore(backend)
+    await store.loadConfig()
+    await store.loadUncategorized()
+    const second = store.getState().uncategorized.data?.find((i) => i.id === 'pl_2') as UncategorizedItem
+    expect(second.installment ?? null).toEqual(keepsInstallment ? { plan: 'pl', number: 2, of: 6 } : null)
+
+    await store.categorize(uncategorizedToExpense(second), 'c2')
+
+    expect((await backend.readConfig()).plans[0].categoryId).toBe('c2')
+    expect(store.getState().config.data?.plans[0].categoryId).toBe('c2')
+    const stored = await Promise.all(months.map(async (m, i) => (await backend.readMonth(m))?.expenses.find((e) => e.id === ids[i])?.categoryId))
+    expect(stored).toEqual(['c2', 'c2', 'c2'])
+    expect(listed(store)).toEqual(['p9'])
+    expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['p9'])
+  })
+
   it('setExpenseCategory goes to the whole plan, and null lists every counting installment again', async () => {
     const { backend, store, third, persisted, storedPlan, statePlan } = await open()
     await store.categoriesApi.setExpenseCategory(third, 'c1')
@@ -347,9 +380,9 @@ describe('DataStore installments', () => {
     // Installments of months not loaded are listed from the plan: amount from the split, date of the installment.
     const unlisted = (await backend.readUncategorized()).filter((i) => i.id.startsWith('pl_'))
     expect(unlisted).toEqual([
-      { ...item('pl_3', '2026-11', 'TIENDA') },
-      { ...item('pl_2', '2026-10', 'TIENDA') },
-      { ...item('pl_1', '2026-09', 'TIENDA') },
+      { ...item('pl_3', '2026-11', 'TIENDA'), installment: { plan: 'pl', number: 3, of: 6 } },
+      { ...item('pl_2', '2026-10', 'TIENDA'), installment: { plan: 'pl', number: 2, of: 6 } },
+      { ...item('pl_1', '2026-09', 'TIENDA'), installment: { plan: 'pl', number: 1, of: 6 } },
     ])
     expect(store.getState().uncategorized.data?.filter((i) => i.id.startsWith('pl_'))).toEqual(unlisted)
   })
