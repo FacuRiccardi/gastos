@@ -109,7 +109,7 @@ export function addDemoInstallments(data, today) {
       installment: { plan: PLAN_ID, number: k, of: COUNT },
     };
     // No category yet: the plan waits in "sin categoría" like any new purchase.
-    uncategorized.data.items[id] = { month: date.slice(0, 7), merchant: MERCHANT, amount: amounts[k - 1], currency: 'ARS', purchaseDate, cardLast4, cardType, cardHolder };
+    uncategorized.data.items[id] = { month: date.slice(0, 7), merchant: MERCHANT, amount: amounts[k - 1], currency: 'ARS', purchaseDate, cardLast4, cardType, cardHolder, installment: { plan: PLAN_ID, number: k, of: COUNT } };
     ids.push(id);
   }
 

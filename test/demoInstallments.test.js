@@ -33,6 +33,7 @@ describe('demo installments seed', () => {
     expect(nov).toMatchObject({ edits: {}, incomes: {}, savings: {}, fixed: {}, rate: 1500, rateInherited: true, cap: 900000, capInherited: true });
     expect(data.config.find((c) => c.id === 'months').data.list).toEqual(['2026-10', '2026-11', '2026-12']);
     expect(Object.keys(data.meta[0].data.items)).toEqual([`${planId}_1`, `${planId}_2`]);
+    expect(data.meta[0].data.items[`${planId}_2`].installment).toEqual({ plan: planId, number: 2, of: expect.any(Number) });
   });
 
   it('survives the dump round trip (config/installments included)', () => {

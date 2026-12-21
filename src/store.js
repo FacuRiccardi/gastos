@@ -112,10 +112,12 @@ async function writePurchaseTx(db, tx, id, purchase, categoryId, share = null, c
   }
 
   if (!categoryId && purchase.status === 'approved') {
-    const { merchant, amount, currency, cardLast4, cardType, cardHolder } = stored;
+    const { merchant, amount, currency, cardLast4, cardType, cardHolder, installment } = stored;
+    // The installment lets the web categorize a cuota through its plan, not as a plain merchant.
+    const item = { month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder, ...(installment ? { installment } : {}) };
     tx.set(
       db.doc(UNCATEGORIZED_DOC),
-      { items: { [id]: { month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder } } },
+      { items: { [id]: item } },
       { merge: true },
     );
   }

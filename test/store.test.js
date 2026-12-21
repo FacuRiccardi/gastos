@@ -192,6 +192,7 @@ describe('installment plans', () => {
     });
     expect(month.purchases.pl_1.receivedAt.toDate().toISOString()).toBe('2026-12-08T17:10:00.000Z');
     expect(Object.keys(await uncategorized())).toEqual(['pl_1']);
+    expect((await uncategorized()).pl_1).toMatchObject({ month: '2026-12', merchant: 'DECATHLON', installment: { plan: 'pl', number: 1, of: 12 } });
   });
 
   it('savePlan adds to an existing config/installments and writes the category of installment 1', async () => {
@@ -221,6 +222,7 @@ describe('installment plans', () => {
     }
     expect((await plans()).plans.pl.created).toBe(4);
     expect(Object.keys(await uncategorized()).sort()).toEqual(['pl_1', 'pl_2', 'pl_3', 'pl_4']);
+    expect((await uncategorized()).pl_3.installment).toEqual({ plan: 'pl', number: 3, of: 12 });
     expect([...(await db.doc('config/months').get()).data().list].sort()).toEqual(['2026-12', '2027-01', '2027-02', '2027-03']);
 
     expect(await store.createDueInstallments('2027-03-08')).toBe(0);
