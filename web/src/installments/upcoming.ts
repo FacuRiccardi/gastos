@@ -7,9 +7,8 @@ import type { Plan } from './types'
  * The installments of the active plans that are not purchases yet (`k > created`), as purchases, grouped by
  * calendar month in ascending order. Future months have no statement cut-offs, so the calendar month of the
  * installment date is the key. An overdue installment the job has not created yet is listed under its own month.
- * `today` is part of the contract with the ingestion service but not needed: what is created is already in `created`.
  */
-export function upcomingInstallments(plans: Plan[], _today: string): Map<MonthId, Expense[]> {
+export function upcomingInstallments(plans: Plan[]): Map<MonthId, Expense[]> {
   const byMonth = new Map<MonthId, Expense[]>()
   for (const plan of plans) {
     if (plan.status !== 'active') continue

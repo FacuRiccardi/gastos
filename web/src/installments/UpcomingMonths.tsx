@@ -5,7 +5,6 @@ import { useConfig, useDataStore } from '@/data/DataProvider'
 import type { MonthId } from '@/data/types'
 import { cardLabel } from '@/expenses/historyLogic'
 import { PurchasesTable } from '@/expenses/PurchasesTable'
-import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import { formatMoney } from '@/lib/format'
 import { useSharing } from '@/shared/useSharing'
@@ -36,8 +35,7 @@ function Totals({ expenses }: { expenses: Expense[] }) {
 export function UpcomingMonths() {
   const config = useConfig()
   const plans = config.data?.plans
-  const today = buenosAiresDay(new Date())
-  const months = useMemo(() => (plans ? upcomingInstallments(plans, today) : new Map<MonthId, Expense[]>()), [plans, today])
+  const months = useMemo(() => (plans ? upcomingInstallments(plans) : new Map<MonthId, Expense[]>()), [plans])
   if (months.size === 0 || !config.data) return null
   return (
     <CollapsibleCard title={s.title}>

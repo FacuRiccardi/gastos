@@ -21,11 +21,10 @@ const plan = (over: Partial<Plan>): Plan => ({
 
 const decathlon = plan({ id: 'dec', merchant: 'DECATHLON', total: 315500, count: 12, firstDate: '2026-12-08', categoryId: 'c1', share: { personId: 'pa', percent: 50 } })
 const vemayme = plan({ id: 'vem', merchant: 'MERPAGO*VEMAYME', total: 73610.92, count: 3, firstDate: '2026-12-17' })
-const today = '2026-12-21'
 
 describe('upcomingInstallments', () => {
   it('groups the installments not created yet by calendar month, ascending', () => {
-    const months = upcomingInstallments([decathlon, vemayme], today)
+    const months = upcomingInstallments([decathlon, vemayme])
     const keys = [...months.keys()]
     expect(keys[0]).toBe('2027-01')
     expect(keys.at(-1)).toBe('2027-11')
@@ -45,7 +44,7 @@ describe('upcomingInstallments', () => {
   })
 
   it('builds each installment as an approved purchase carrying the plan data', () => {
-    const [first] = upcomingInstallments([decathlon], today).get('2027-01') ?? []
+    const [first] = upcomingInstallments([decathlon]).get('2027-01') ?? []
     expect(first).toEqual({
       id: 'dec_2',
       month: '2027-01',
@@ -65,12 +64,12 @@ describe('upcomingInstallments', () => {
   })
 
   it('includes overdue installments the job has not created yet, under their own month', () => {
-    const months = upcomingInstallments([plan({ id: 'late', count: 3, firstDate: '2026-11-05', created: 1 })], today)
+    const months = upcomingInstallments([plan({ id: 'late', count: 3, firstDate: '2026-11-05', created: 1 })])
     expect([...months.keys()]).toEqual(['2026-12', '2027-01'])
     expect(months.get('2026-12')?.[0].id).toBe('late_2')
   })
 
   it('skips cancelled plans and plans with everything created', () => {
-    expect(upcomingInstallments([plan({ status: 'cancelled' }), plan({ id: 'done', created: 2 })], today).size).toBe(0)
+    expect(upcomingInstallments([plan({ status: 'cancelled' }), plan({ id: 'done', created: 2 })]).size).toBe(0)
   })
 })

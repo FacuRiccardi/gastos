@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DataProvider } from '@/data/DataProvider'
+import { describe, expect, it, vi } from 'vitest'
+import { DataProvider, useConfig } from '@/data/DataProvider'
 import { DataStore } from '@/data/dataStore'
 import { createFakeBackend } from '@/data/fakeBackend'
 import type { MonthData } from '@/data/types'
@@ -43,6 +43,11 @@ const december: MonthData = {
 const decathlon = plan({})
 const vemayme = plan({ id: 'vem', merchant: 'MERPAGO*VEMAYME', total: 73610.92, count: 3, firstDate: '2026-12-17' })
 
+// Shows once the config is in the store, so a test can wait for it before asserting that nothing rendered.
+function ConfigLoaded() {
+  return useConfig().data ? <p>config loaded</p> : null
+}
+
 const setup = (plans: Plan[]) => {
   const backend = createFakeBackend({
     config: {
@@ -55,6 +60,7 @@ const setup = (plans: Plan[]) => {
   render(
     <DataProvider store={new DataStore(backend)}>
       <UpcomingMonths />
+      <ConfigLoaded />
     </DataProvider>,
   )
   return backend
@@ -63,16 +69,9 @@ const setup = (plans: Plan[]) => {
 const monthButton = (label: string) => screen.findByRole('button', { name: new RegExp(label) })
 
 describe('UpcomingMonths', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-12-21T15:00:00Z'))
-  })
-  afterEach(() => vi.useRealTimers())
-
   it('renders nothing when no installment is pending', async () => {
-    const backend = setup([plan({ created: 12 }), plan({ id: 'x', status: 'cancelled' })])
-    await waitFor(() => expect(backend.reads).toContain('config'))
-    await new Promise((r) => setTimeout(r, 20))
+    setup([plan({ created: 12 }), plan({ id: 'x', status: 'cancelled' })])
+    await screen.findByText('config loaded')
     expect(screen.queryByText(s.title)).not.toBeInTheDocument()
   })
 
