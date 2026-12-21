@@ -34,7 +34,7 @@ variable "gmail_label_id" {
 
 variable "gmail_label_name" {
   type    = string
-  default = "Gastos BBVA"
+  default = "Gastos Visa"
 }
 
 variable "ingest_from" {

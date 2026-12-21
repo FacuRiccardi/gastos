@@ -1,3 +1,5 @@
+> **Superseded** by [2026-12-21-visa-source-installments-design.md](2026-12-21-visa-source-installments-design.md): installments now come from the Visa notices, with plans and future-month views.
+
 # Cuotas: convertir una compra ya cargada en compra en cuotas
 
 Fecha: 2026-11-04

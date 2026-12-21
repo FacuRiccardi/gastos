@@ -2,7 +2,7 @@
 
 A small serverless service that records my credit card purchases automatically.
 
-My bank (BBVA Argentina) emails me every time I pay with a card. This service listens to that mailbox, extracts the date, merchant and amount from each notification and stores it in a database, so I can later see how much I have spent in the month and get alerts when I reach a threshold.
+My Visa cards (Argentina) send an email, through Payway, every time I pay with them. This service listens to that mailbox, extracts the date, merchant, amount and number of installments from each notification and stores it in a database, so I can later see how much I have spent in the month, how much is already committed for the coming months and get alerts when I reach a threshold.
 
 > Threshold alerts and expense categories are the next steps. This repository covers the ingestion pipeline, its infrastructure and a first read-only web app.
 
@@ -19,9 +19,9 @@ flowchart LR
     Renew --> DB
 ```
 
-1. A Gmail filter labels the bank's purchase emails. Gmail publishes a notification to Pub/Sub whenever a labelled message changes (`users.watch`).
-2. Pub/Sub pushes the notification, authenticated with OIDC, to the `process-notification` function. The notification only carries a `historyId`, so the function asks the Gmail API for what changed, parses each email and saves it in Firestore.
-3. The Gmail watch expires after 7 days, so a daily Cloud Scheduler job calls `renew-watch`, which renews it and **reconciles** the last 3 days of labelled emails. That way a lost notification never means a lost purchase.
+1. A Gmail filter labels the Payway notices (`alertas@infomistarjetas.com`, subject "Novedades de tus transacciones"). Gmail publishes a notification to Pub/Sub whenever a labelled message changes (`users.watch`).
+2. Pub/Sub pushes the notification, authenticated with OIDC, to the `process-notification` function. The notification only carries a `historyId`, so the function asks the Gmail API for what changed, parses each email and saves it in Firestore. A notice is a purchase, a rejected purchase or a reversal of an earlier one (which marks that purchase as reversed). A purchase "en N cuotas" becomes an installment plan: its first installment is saved with the notice and the daily job creates each following one on its day, so no purchase is ever dated in the future.
+3. The Gmail watch expires after 7 days, so a daily Cloud Scheduler job calls `renew-watch`, which renews it and **reconciles** the last 3 days of labelled emails. That way a lost notification never means a lost purchase. The same job creates the installments that have fallen due.
 
 ## Web app
 
@@ -34,7 +34,7 @@ flowchart LR
 - **Presupuesto**: the fixed monthly expenses (their kinds and what was paid each month, with a 1-2-3 counter for the rent, which is updated every three months), the incomes and the savings (amount, currency, date), and the monthly spending cap.
 - **Balance**: the balance of a month (income − fixed expenses − the card statements that fall due in it) and, below, a collapsible history with one row per month.
 
-Debit cards and cards without an account are left out of the totals; rejected purchases are listed but never counted.
+Debit cards and cards without an account are left out of the totals; rejected and reversed purchases are listed but never counted. An installment is an ordinary purchase (it counts in the total, the cap, the categories and the balance), labelled "cuota k/N"; categorizing or sharing one applies to every installment of its plan. A "Próximos meses" card in **Gastos** shows what is already committed for the coming months, and a month opens the list of its installments.
 
 The names of the people whose incomes are tracked are configuration, not code: set `VITE_OWNERS` (comma separated) in `web/.env`, next to the Firebase values (see `web/.env.example`).
 
@@ -42,31 +42,38 @@ Security does not rely on the UI: Firestore security rules (`firestore.rules`) o
 
 ## Design decisions
 
-- **Idempotent writes.** Each expense is stored with the Gmail message ID as its document ID and created with `create()`, so retries and reprocessing never duplicate a purchase.
+- **Idempotent writes.** A purchase is stored under a content ID, a hash of its notice type, card, amount, currency, merchant, date and time, not the Gmail message ID: Payway sends the notices of the main cardholder's card to both holders, so the same purchase arrives in two emails and both give the same ID. A purchase whose ID already exists is ignored, so retries, reprocessing and duplicate emails never duplicate it. Installments are `<planId>_<k>`, and a reversal is applied only once (the reversed purchase keeps its ID in `reversedBy`). Accepted risk: two identical purchases (same card, merchant and amount) in the same minute are stored as one.
 - **Errors are classified.** An email that cannot be parsed is logged with `ERROR` severity (which triggers an alert) and skipped, and the function answers `2xx` so Pub/Sub does not retry forever. Transient failures (Gmail, Firestore) answer `5xx` so Pub/Sub retries. The history pointer only advances after a whole batch succeeds.
-- **The parser does not depend on icons or CSS.** The bank has several templates (credit, debit, additional card, rejected purchase). The parser relies on the order and shape of the texts instead of on file names, and it is covered by tests with real-world samples with every personal detail replaced.
-- **Rejected purchases are kept** with `status: "rejected"` and excluded from sums; card type (`credit` / `debit`) and holder are stored too.
+- **The parser depends only on the text.** The Payway notices have a few wordings (authorized purchase, automatic debit, rejected purchase, reversal) and a body that declares the wrong charset, so the parser matches the shape of the sentences and never relies on accents. It is covered by tests with real-world samples with every personal detail replaced. Anything it does not recognise is a `ParseError` (an alert), never a silent loss.
+- **Rejected and reversed purchases are kept** with `status: "rejected"` / `"reversed"` and excluded from sums. Every Payway card is stored as `credit`; the holder is the one on the card, not the person the email is addressed to.
+- **A cutover date.** `INGEST_FROM` makes the service ignore notices with an earlier purchase date, so the purchases BBVA loaded before the switch are not loaded again (see the RUNBOOK).
 - **Private functions.** Both functions only accept calls authenticated as a dedicated service account (Pub/Sub push and Scheduler use OIDC). There are no public endpoints.
 - **No credentials in code, Git or Terraform state.** Terraform creates only the Secret Manager container; `scripts/authorize.js` runs the OAuth flow locally and stores the credentials straight into it.
 - **Free tier by design.** The functions scale to zero and have low instance caps, there is a monthly budget alert, and the database is Firestore.
 
 ## Data model
 
-Collection `expenses`, one document per purchase (document ID = Gmail message ID):
+Purchases live in `months/{YYYY-MM}` (Buenos Aires calendar month of the purchase date), in the `purchases` map keyed by purchase ID (see "Idempotent writes"); written only by the ingestion service. Each one has:
 
 | Field | Type | Notes |
 |---|---|---|
-| `purchaseDate` | Timestamp | date in the email, interpreted in Buenos Aires time |
+| `purchaseDate` | Timestamp | date in the notice, interpreted in Buenos Aires time |
+| `purchaseTime` | string | `HH:MM`, optional |
 | `receivedAt` | Timestamp | when the email was received |
-| `merchant` | string | |
-| `amount`, `currency` | number, string | e.g. `12500`, `ARS` |
+| `merchant` | string | without the padding spaces Payway adds |
+| `amount`, `currency` | number, string | the total of the purchase (an installment carries its own share); `ARS` or `USD` |
 | `cardLast4` | string | |
-| `cardType` | `credit` \| `debit` | |
-| `cardHolder` | string | first name only; for additional cards, the name after "a nombre de" |
-| `status` | `approved` \| `rejected` | |
-| `categoryId` | string | optional; the ID of a document of `categories`. The ingestion service sets it when the merchant is already in the dictionary (`merchantCategories`) |
+| `cardType` | `credit` \| `debit` | always `credit` for Payway |
+| `cardHolder` | string | first name of the cardholder |
+| `status` | `approved` \| `rejected` \| `reversed` | only `approved` counts |
+| `reversedBy` | string | optional; the ID of the reversal that cancelled it |
+| `installment` | `{ plan, number, of }` | optional; present on installments |
 
-Collections written from the web app (calendar dates are stored as `YYYY-MM-DD` strings):
+The category and the shared part of a purchase are in the `edits` map of the same document (written by the web, or by ingestion when the merchant is in the dictionary).
+
+`config/installments` holds the plans: `plans` (written only by ingestion) maps a plan ID, the content ID of its purchase, to `merchant`, `total`, `currency`, `count`, `cardLast4`, `cardType`, `cardHolder`, `firstDate`, `created` (how many installments are already purchases) and `status` (`active` \| `cancelled`); `edits` (written by the web) maps it to its `category` and `share`. Installment `k` is dated the purchase's day of the month, `k-1` months later (clamped to the month's last day), and is worth `total / count` rounded down to cents, with the last one absorbing the difference.
+
+Older collections written from the web app (calendar dates are stored as `YYYY-MM-DD` strings; they are being replaced by the month documents, see [RUNBOOK.md](RUNBOOK.md)):
 
 | Collection | Document ID | Fields |
 |---|---|---|
@@ -91,7 +98,7 @@ Node.js (ESM) · Gmail API · Cloud Pub/Sub · Cloud Run functions · Cloud Sche
 ```
 src/            parser, Gmail message decoding, sync logic, Firestore store, Gmail client, function entry points
 test/           unit tests and anonymized email fixtures
-scripts/        authorize.js (OAuth), get-label-id.js, reprocess.js (backfill), grant-access.js (web app access)
+scripts/        authorize.js (OAuth), get-label-id.js, reprocess.js (backfill), convert-installments.js (one-off BBVA to plans), grant-access.js (web app access)
 terraform/      the infrastructure of the ingestion service
 web/            the React app: purchases and the Cards section (see its own tests and build)
 firestore.rules security rules used by the web app
@@ -107,7 +114,7 @@ A copy of production runs on the Firebase emulators (Auth + Firestore), so the a
 
 1. **Copy production** (read-only, needs `gcloud auth application-default login`): `GCP_PROJECT_ID=<project-id> npm run dev:dump`. It writes `emulator-data/` (git-ignored, private).
 2. **Start the emulators**: `npm run dev:emulators` (UI at http://127.0.0.1:4000). Their state is kept in `emulator-state/` between runs.
-3. **Load the copy** (first time, or to reset to it): `npm run dev:seed`. It only talks to localhost and recreates the household users with the `household` claim.
+3. **Load the copy** (first time, or to reset to it): `npm run dev:seed`. It only talks to localhost and recreates the household users with the `household` claim. `npm run dev:seed -- --demo-installments` also adds a sample installment plan (two installments created, four pending) and a reversed purchase, with made-up merchants.
 4. **Start the web app** against them: `npm run dev:web`. Sign in with Google: the emulator shows a fake account picker; use one of the seeded emails.
 
 The dev setup uses the fake project `demo-gastos` and has no production credentials in the web app. To get fresh production data, repeat steps 1 and 3.
