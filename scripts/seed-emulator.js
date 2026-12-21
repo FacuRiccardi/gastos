@@ -2,11 +2,15 @@
 // household users there. It refuses to run against anything but localhost.
 //
 // Usage: start the emulators (npm run dev:emulators) and, in another terminal, `npm run dev:seed`.
+// Add `-- --demo-installments` to also load a sample installment plan and a reversed purchase on top of
+// the copy (made-up merchants), to try those parts of the web app.
 import { readFileSync } from 'node:fs';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { COLLECTIONS, decode } from './lib/dumpFormat.js';
+import { addDemoInstallments } from './lib/demoInstallments.js';
+import { todayInBuenosAires } from '../src/installments.js';
 
 process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
 process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
@@ -20,6 +24,10 @@ for (const host of [process.env.FIRESTORE_EMULATOR_HOST, process.env.FIREBASE_AU
 initializeApp({ projectId: 'demo-gastos' });
 const db = getFirestore();
 const data = JSON.parse(readFileSync('emulator-data/firestore.json', 'utf8'));
+if (process.argv.includes('--demo-installments')) {
+  addDemoInstallments(data, todayInBuenosAires());
+  console.log('Added the demo installment plan and a reversed purchase.');
+}
 
 // Start from a clean slate so running the seed twice does not leave stale documents.
 const names = [...new Set([...COLLECTIONS, ...Object.keys(data)])];
