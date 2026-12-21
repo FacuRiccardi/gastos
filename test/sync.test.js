@@ -367,6 +367,6 @@ describe('renewWatch', () => {
     const gmail = fakeGmail({});
     await renewWatch(deps(gmail));
     expect(store.createDueInstallments).toHaveBeenCalledTimes(1);
-    expect(store.createDueInstallments).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    expect(store.createDueInstallments).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), expect.objectContaining({ error: expect.any(Function) }));
   });
 });

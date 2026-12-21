@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { Firestore, FieldPath, FieldValue } from '@google-cloud/firestore';
 import { createStore } from '../src/store.js';
 import { monthOfDay } from '../src/months.js';
@@ -254,6 +254,20 @@ describe('installment plans', () => {
     expect(await store.createDueInstallments('2027-01-08')).toBe(1);
     expect((await monthData('2027-01')).edits.pl_2).toEqual({ category: 'sport' });
     expect(Object.keys(await uncategorized())).toEqual(['pl_1']);
+  });
+
+  it('createDueInstallments logs a failing plan and still writes the others', async () => {
+    await store.savePlan('pl', movement(), receivedAt, null);
+    // A broken plan, sorted before 'pl': without a currency Firestore rejects the installment (undefined field).
+    const { currency: _currency, ...broken } = { ...(await plans()).plans.pl, merchant: 'OTRO' };
+    await db.doc('config/installments').update(new FieldPath('plans', 'a_bad'), broken);
+    const logger = { error: vi.fn() };
+
+    expect(await store.createDueInstallments('2027-01-08', logger)).toBe(1);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error.mock.calls[0][0]).toMatchObject({ severity: 'ERROR', planId: 'a_bad' });
+    expect(Object.keys((await monthData('2027-01')).purchases)).toEqual(['pl_2']);
+    expect((await plans()).plans).toMatchObject({ pl: { created: 2 }, a_bad: { created: 1 } });
   });
 
   it('the last installment absorbs the rounding remainder', async () => {

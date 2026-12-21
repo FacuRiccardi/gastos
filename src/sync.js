@@ -131,6 +131,6 @@ export async function renewWatch(deps) {
   const { historyId } = await deps.gmail.startWatch();
   if ((await deps.store.getHistoryId()) === null) await deps.store.setHistoryId(historyId);
   await reconcile(deps);
-  // Installments whose date has come since the last run (the monthly scheduler calls this).
-  await deps.store.createDueInstallments(todayInBuenosAires());
+  // Installments whose date has come since the last run (the daily scheduler calls this).
+  await deps.store.createDueInstallments(todayInBuenosAires(), deps.logger);
 }

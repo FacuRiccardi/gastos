@@ -13,6 +13,9 @@ const UNCATEGORIZED_DOC = 'meta/uncategorized';
 const BUENOS_AIRES_OFFSET_MS = -3 * 60 * 60 * 1000;
 const REVERSAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
+// Structured logs for Cloud Logging when the caller passes no logger.
+const consoleLogger = { error: (o) => console.error(JSON.stringify({ severity: 'ERROR', ...o })) };
+
 const cardKey = (last4, type) => `${last4}_${type}`;
 
 // Purchase dates are interpreted in Buenos Aires time (UTC-3, no DST)
@@ -204,17 +207,18 @@ export function createStore(db) {
     },
 
     // Writes, for every active plan, the installments whose date is not after `today` ('YYYY-MM-DD',
-    // Buenos Aires). One transaction per plan. Returns how many installments were written.
-    async createDueInstallments(today) {
+    // Buenos Aires). One transaction per plan: a plan that fails is logged (ERROR) and skipped, so the others
+    // still get theirs; the next daily run retries it. Returns how many installments were written.
+    async createDueInstallments(today, logger = consoleLogger) {
       const snap = await db.doc(INSTALLMENTS_DOC).get();
       if (!snap.exists) return 0;
       const pending = Object.entries(snap.data().plans ?? {})
         .filter(([, plan]) => dueInstallments(plan, today).length)
         .map(([planId]) => planId);
 
-      let written = 0;
-      for (const planId of pending) {
-        written += await db.runTransaction(async (tx) => {
+      // One plan's installments in one transaction; returns how many were written.
+      const createPlanInstallments = (planId) =>
+        db.runTransaction(async (tx) => {
           const ref = db.doc(INSTALLMENTS_DOC);
           const data = (await tx.get(ref)).data();
           const plan = data.plans[planId];
@@ -239,6 +243,14 @@ export function createStore(db) {
           tx.update(ref, new FieldPath('plans', planId, 'created'), due[due.length - 1]);
           return count;
         });
+
+      let written = 0;
+      for (const planId of pending) {
+        try {
+          written += await createPlanInstallments(planId);
+        } catch (e) {
+          logger.error({ severity: 'ERROR', message: `Could not create the installments of plan ${planId}: ${e.message}`, planId });
+        }
       }
       return written;
     },
