@@ -11,7 +11,8 @@ const TITLE = /Aviso\s+de\s+(consumo\s+autorizado|d.bito\s+autom.tico\s+autoriza
 //   "Queremos informarte que registramos una autorización de consumo de $ 17.499,00 en el establecimiento X , el día 16/12/2026 a las 13:42hs con la tarjeta de JUAN P PEREZ finalizada en 1234"
 //   "... una autorización de consumo de $ 315.500,00 en 12 cuotas en el establecimiento X , el día ..."
 //   "... un reverso por la autorización del consumo de $11.640,00 en el establecimiento X , el día  04/12/2026 a las 20:35hs , con la tarjeta de ..."
-// The text between "de"/"por" and the currency symbol is captured so that anything other than "$" fails.
+// The text between "de"/"por" and the amount is the currency marker: "$" is pesos, "U$S" is dollars;
+// any other marker fails.
 const SENTENCE = new RegExp(
   String.raw`\b(?:de|por)\s+([^\d\s]+)\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})` +
     String.raw`(?:\s+en\s+(\d+)\s+cuotas)?` +
@@ -20,6 +21,9 @@ const SENTENCE = new RegExp(
   'i',
 );
 
+const CURRENCIES = { $: 'ARS', 'U$S': 'USD' };
+
+// Returns Movement: currency is 'ARS' | 'USD'.
 export function parsePayway(html) {
   const $ = cheerio.load(html);
   $('style, script, head').remove();
@@ -31,7 +35,8 @@ export function parsePayway(html) {
   const m = SENTENCE.exec(text);
   if (!m) throw new ParseError('Payway notice sentence not found');
   const [, currency, whole, cents, installments, merchant, day, month, year, hour, minute, holder, cardLast4] = m;
-  if (currency !== '$') throw new ParseError(`Unsupported currency "${currency}"`);
+  const currencyCode = Object.hasOwn(CURRENCIES, currency) ? CURRENCIES[currency] : undefined;
+  if (!currencyCode) throw new ParseError(`Unsupported currency "${currency}"`);
 
   const name = holder.trim().split(/\s+/)[0];
   const isReversal = /^reverso$/i.test(title);
@@ -42,7 +47,7 @@ export function parsePayway(html) {
     purchaseTime: `${hour.padStart(2, '0')}:${minute}`,
     merchant: merchant.trim(),
     amount: Number(`${whole.replaceAll('.', '')}.${cents}`),
-    currency: 'ARS',
+    currency: currencyCode,
     installments: isReversal || !installments ? 1 : Number(installments),
     cardLast4,
     cardType: 'credit',

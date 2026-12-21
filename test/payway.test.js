@@ -91,9 +91,20 @@ describe('parsePayway', () => {
     expect(() => parsePayway(html)).toThrow(ParseError);
   });
 
-  it('throws ParseError for an amount that is not in pesos', () => {
-    const html = fixture('payway-purchase.html').replace('<span>$</span>', '<span>U$S</span>');
-    expect(html).toContain('U$S');
+  it('parses a dollar purchase (U$S) as USD', () => {
+    expect(parsePayway(fixture('payway-usd.html'))).toMatchObject({
+      kind: 'purchase',
+      merchant: 'DESPEGAR ESP',
+      amount: 829.92,
+      currency: 'USD',
+      installments: 1,
+      status: 'approved',
+    });
+  });
+
+  it('throws ParseError for an unknown currency marker', () => {
+    const html = fixture('payway-purchase.html').replace('<span>$</span>', '<span>EUR</span>');
+    expect(html).toContain('EUR');
     expect(() => parsePayway(html)).toThrow(ParseError);
   });
 
