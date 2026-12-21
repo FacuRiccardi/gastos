@@ -106,6 +106,10 @@ describe('movementId', () => {
     expect(movementId({ ...base, kind: 'reversal' })).not.toBe(movementId(base));
   });
 
+  it('differs between a rejected attempt and its approved retry with the same fields', () => {
+    expect(movementId({ ...base, status: 'rejected' })).not.toBe(movementId({ ...base, status: 'approved' }));
+  });
+
   it('differs between ARS and USD with the same fields', () => {
     expect(movementId({ ...base, currency: 'USD' })).not.toBe(movementId(base));
   });

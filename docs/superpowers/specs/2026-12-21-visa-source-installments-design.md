@@ -108,7 +108,7 @@ Para la ingesta de Payway hay un solo camino razonable: parser nuevo, ID armado 
 
 Cualquier otro "Aviso de …" o un texto que no coincide es `ParseError` (alerta), como hoy.
 
-**ID por contenido.** El ID de la compra deja de ser el ID del mail. Se arma con un hash de: tipo de aviso, tarjeta, monto, comercio, fecha y hora. Los dos avisos de una misma compra dan el mismo ID y `savePurchase` ya ignora un ID que existe en el documento del mes: no hace falta ninguna lectura extra. Riesgo aceptado: dos compras idénticas (misma tarjeta, comercio y monto) en el mismo minuto se guardarían como una.
+**ID por contenido.** El ID de la compra deja de ser el ID del mail. Se arma con un hash de: tipo de aviso, tarjeta, monto, moneda, comercio, fecha, hora y estado (un intento rechazado y su reintento aprobado en el mismo minuto son movimientos distintos). Los dos avisos de una misma compra dan el mismo ID y `savePurchase` ya ignora un ID que existe en el documento del mes: no hace falta ninguna lectura extra. Riesgo aceptado: dos compras idénticas (misma tarjeta, comercio, monto y estado) en el mismo minuto se guardarían como una.
 
 **Fecha de corte.** Una variable de configuración (`INGEST_FROM`, `YYYY-MM-DD`): los avisos de Payway con fecha de compra anterior se ignoran (INFO). Evita volver a cargar las compras que ya entraron por BBVA, por ejemplo si se corre `reprocess.js` con una ventana grande. El RUNBOOK describe el cambio: el día del corte, dejar de vigilar `Gastos BBVA`, vigilar `Gastos Visa` con `INGEST_FROM` = ese día, y revisar a mano las compras de ese día.
 

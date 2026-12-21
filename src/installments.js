@@ -8,10 +8,11 @@ const toCents = (amount) => Math.round(amount * 100);
 /**
  * Content id of a Payway movement: the same movement always yields the same id, whatever the notice
  * it arrived in. The amount goes in as integer cents so 1234.5 and 1234.50 cannot differ, and the
- * currency is part of the identity (a $ and a U$S movement with the same number are different).
+ * currency is part of the identity (a $ and a U$S movement with the same number are different). The status is
+ * too: a denied attempt and its approved retry in the same minute are different movements.
  */
 export function movementId(m) {
-  const input = [m.kind, m.cardLast4, toCents(m.amount), m.currency, m.merchant, m.purchaseDate, m.purchaseTime].join('|');
+  const input = [m.kind, m.cardLast4, toCents(m.amount), m.currency, m.merchant, m.purchaseDate, m.purchaseTime, m.status].join('|');
   return 'pw_' + createHash('sha256').update(input).digest('hex').slice(0, 20);
 }
 
