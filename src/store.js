@@ -130,8 +130,25 @@ async function writePurchaseTx(db, tx, id, purchase, categoryId, share = null, c
   return true;
 }
 
+/** The plan stored in config/installments for a Payway installment movement; installment 1 counts as created. */
+export function planFromMovement(movement) {
+  return {
+    merchant: movement.merchant,
+    total: movement.amount,
+    currency: movement.currency,
+    count: movement.installments,
+    cardLast4: movement.cardLast4,
+    cardType: movement.cardType,
+    cardHolder: movement.cardHolder,
+    firstDate: movement.purchaseDate,
+    purchaseTime: movement.purchaseTime,
+    created: 1,
+    status: 'active',
+  };
+}
+
 /** Installment k of `plan` as a purchase (see writePurchaseTx). */
-function installmentPurchase(planId, plan, k, receivedAt) {
+export function installmentPurchase(planId, plan, k, receivedAt) {
   return {
     purchaseDate: installmentDate(plan.firstDate, k),
     purchaseTime: k === 1 ? plan.purchaseTime : '00:00',
@@ -169,19 +186,7 @@ export function createStore(db) {
     // Creates an installment plan from a Payway movement and writes its installment 1.
     // Returns false (writing nothing) when the plan already exists.
     async savePlan(planId, movement, receivedAt, categoryId) {
-      const plan = {
-        merchant: movement.merchant,
-        total: movement.amount,
-        currency: movement.currency,
-        count: movement.installments,
-        cardLast4: movement.cardLast4,
-        cardType: movement.cardType,
-        cardHolder: movement.cardHolder,
-        firstDate: movement.purchaseDate,
-        purchaseTime: movement.purchaseTime,
-        created: 1,
-        status: 'active',
-      };
+      const plan = planFromMovement(movement);
       return db.runTransaction(async (tx) => {
         const ref = db.doc(INSTALLMENTS_DOC);
         const snap = await tx.get(ref);

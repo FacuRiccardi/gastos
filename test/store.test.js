@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { Firestore, FieldPath, FieldValue } from '@google-cloud/firestore';
 import { createStore } from '../src/store.js';
+import { monthOfDay } from '../src/months.js';
 import { applyConversion, findConversions, manualMovement } from '../scripts/lib/convertInstallments.js';
 
 let db;
@@ -390,6 +391,31 @@ describe('converting BBVA installment purchases', () => {
     const before = await monthData('2026-12');
     expect(await applyConversion(db, store, { planId: 'pw_x', movement: movement(), purchaseId: 'g1', month: '2026-12' })).toBe('purchase-gone');
     expect(await monthData('2026-12')).toEqual(before);
+    expect((await db.doc('config/installments').get()).exists).toBe(false);
+  });
+
+  it('aborts the whole conversion when installment 1 already exists', async () => {
+    await store.savePurchase('g1', bbvaPurchase(), 'c1');
+    await store.savePurchase('pw_x_1', purchase({ purchaseDate: '2026-12-08', amount: 5 }), null);
+    const before = { month: await monthData('2026-12'), unc: await uncategorized() };
+    await expect(applyConversion(db, store, { planId: 'pw_x', movement: movement(), purchaseId: 'g1', month: '2026-12' })).rejects.toThrow(
+      /pw_x_1 already exists/,
+    );
+    expect({ month: await monthData('2026-12'), unc: await uncategorized() }).toEqual(before);
+    expect((await db.doc('config/installments').get()).exists).toBe(false);
+  });
+
+  it('writes nothing when the BBVA purchase changed since it was matched', async () => {
+    const conversion = { planId: 'pw_x', movement: movement(), purchaseId: 'g1', month: '2026-12' };
+    for (const change of [{ status: 'rejected' }, { cardLast4: '9999' }, { amount: 315500.01 }, { purchaseDate: '2026-12-09' }]) {
+      await db.recursiveDelete(db.collection('months'));
+      await db.recursiveDelete(db.collection('meta'));
+      await store.savePurchase('g1', bbvaPurchase(change), 'c1');
+      const month = monthOfDay(change.purchaseDate ?? '2026-12-08');
+      const before = await monthData(month);
+      expect(await applyConversion(db, store, { ...conversion, month })).toBe('purchase-changed');
+      expect(await monthData(month)).toEqual(before);
+    }
     expect((await db.doc('config/installments').get()).exists).toBe(false);
   });
 

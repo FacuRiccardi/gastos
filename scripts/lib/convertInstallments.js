@@ -2,7 +2,8 @@
 // (design section 5). The pure matching lives here so it can be tested; applyConversion runs the
 // Firestore transaction of one conversion. scripts/convert-installments.js is the CLI.
 import { FieldPath, FieldValue } from '@google-cloud/firestore';
-import { installmentAmounts, movementId } from '../../src/installments.js';
+import { movementId } from '../../src/installments.js';
+import { installmentPurchase, planFromMovement } from '../../src/store.js';
 import { monthOfDay } from '../../src/months.js';
 
 const INSTALLMENTS_DOC = 'config/installments';
@@ -93,8 +94,9 @@ export function manualMovement(p, count) {
 /**
  * One conversion in one transaction: creates the plan (created: 1) carrying the BBVA purchase's
  * category/share in edits[planId], deletes the BBVA purchase, its edits and its uncategorized entry,
- * and writes installment 1 as `<planId>_1`. Returns 'converted', 'plan-exists' or 'purchase-gone'
- * (the last two write nothing).
+ * and writes installment 1 as `<planId>_1`. Returns 'converted', 'plan-exists', 'purchase-gone' or
+ * 'purchase-changed' (no longer approved, or card, amount or day differ); the last three write nothing.
+ * Throws, writing nothing, when `<planId>_1` already exists.
  */
 export async function applyConversion(db, store, { planId, movement, purchaseId, month }) {
   return db.runTransaction(async (tx) => {
@@ -109,25 +111,20 @@ export async function applyConversion(db, store, { planId, movement, purchaseId,
     const monthData = ctx.docs.get(month);
     const bbva = monthData?.purchases?.[purchaseId];
     if (!bbva || bbva.installment) return 'purchase-gone';
+    // The purchase must still be the one that was matched (or, for --manual, read).
+    const unchanged =
+      bbva.status === 'approved' &&
+      bbva.cardLast4 === movement.cardLast4 &&
+      toCents(bbva.amount) === toCents(movement.amount) &&
+      dayOfStored(bbva.purchaseDate) === movement.purchaseDate;
+    if (!unchanged) return 'purchase-changed';
 
     const oldEdit = monthData.edits?.[purchaseId] ?? {};
     const edit = {
       ...(oldEdit.category ? { category: oldEdit.category } : {}),
       ...(oldEdit.share ? { share: oldEdit.share } : {}),
     };
-    const plan = {
-      merchant: movement.merchant,
-      total: movement.amount,
-      currency: movement.currency,
-      count: movement.installments,
-      cardLast4: movement.cardLast4,
-      cardType: movement.cardType,
-      cardHolder: movement.cardHolder,
-      firstDate: movement.purchaseDate,
-      purchaseTime: movement.purchaseTime,
-      created: 1,
-      status: 'active',
-    };
+    const plan = planFromMovement(movement);
 
     if (plansSnap.exists) {
       const editArgs = Object.keys(edit).length ? [new FieldPath('edits', planId), edit] : [];
@@ -148,20 +145,10 @@ export async function applyConversion(db, store, { planId, movement, purchaseId,
     }
 
     const receivedAt = bbva.receivedAt?.toDate ? bbva.receivedAt.toDate() : new Date();
-    const first = {
-      purchaseDate: movement.purchaseDate,
-      purchaseTime: movement.purchaseTime,
-      receivedAt,
-      merchant: movement.merchant,
-      amount: installmentAmounts(movement.amount, movement.installments)[0],
-      currency: movement.currency,
-      cardLast4: movement.cardLast4,
-      cardType: movement.cardType,
-      cardHolder: movement.cardHolder,
-      status: 'approved',
-      installment: { plan: planId, number: 1, of: movement.installments },
-    };
-    await store.writePurchaseTx(tx, `${planId}_1`, first, edit.category ?? null, edit.share ?? null, ctx);
+    const first = installmentPurchase(planId, plan, 1, receivedAt);
+    const written = await store.writePurchaseTx(tx, `${planId}_1`, first, edit.category ?? null, edit.share ?? null, ctx);
+    // Throwing aborts the whole transaction, so the BBVA purchase is not deleted without its replacement.
+    if (!written) throw new Error(`${planId}_1 already exists; conversion aborted`);
     return 'converted';
   });
 }
@@ -201,8 +188,8 @@ export function formatReport({ convert, review, apply = false, outcomes = new Ma
     const count = (o) => [...outcomes.values()].filter((v) => v === o).length;
     lines.push(
       `APPLIED: ${count('converted')} converted, ${count('plan-exists')} plan already existed, ` +
-        `${count('purchase-gone')} purchase gone, ` +
-        `${outcomes.size - count('converted') - count('plan-exists') - count('purchase-gone')} failed, ${review.length} to review` +
+        `${count('purchase-gone')} purchase gone, ${count('purchase-changed')} purchase changed, ` +
+        `${outcomes.size - count('converted') - count('plan-exists') - count('purchase-gone') - count('purchase-changed')} failed, ${review.length} to review` +
         (dueWritten === null ? '' : `, ${dueWritten} due installment(s) created`),
     );
   } else {
