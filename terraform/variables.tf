@@ -37,6 +37,12 @@ variable "gmail_label_name" {
   default = "Gastos BBVA"
 }
 
+variable "ingest_from" {
+  type        = string
+  default     = ""
+  description = "YYYY-MM-DD. Payway notices with an earlier purchase date are ignored. Empty means no limit."
+}
+
 variable "alert_email" {
   type        = string
   description = "Email that receives failure and budget alerts."

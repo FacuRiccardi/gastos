@@ -177,6 +177,7 @@ resource "google_cloudfunctions2_function" "process" {
       GMAIL_USER       = var.gmail_user
       GMAIL_LABEL_ID   = var.gmail_label_id
       GMAIL_LABEL_NAME = var.gmail_label_name
+      INGEST_FROM      = var.ingest_from
       PUBSUB_TOPIC     = google_pubsub_topic.gmail.id
     }
     secret_environment_variables {
@@ -215,6 +216,7 @@ resource "google_cloudfunctions2_function" "renew" {
       GMAIL_USER       = var.gmail_user
       GMAIL_LABEL_ID   = var.gmail_label_id
       GMAIL_LABEL_NAME = var.gmail_label_name
+      INGEST_FROM      = var.ingest_from
       PUBSUB_TOPIC     = google_pubsub_topic.gmail.id
     }
     secret_environment_variables {

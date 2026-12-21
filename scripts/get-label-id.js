@@ -1,12 +1,12 @@
 // Prints the internal Gmail id of a label, using the OAuth credentials stored in Secret Manager
 // by scripts/authorize.js.
-// Usage: GCP_PROJECT_ID=<id> node scripts/get-label-id.js ["Label name"]   (default: "Gastos BBVA")
+// Usage: GCP_PROJECT_ID=<id> node scripts/get-label-id.js ["Label name"]   (default: "Gastos Visa")
 import { spawnSync } from 'node:child_process';
 import { google } from 'googleapis';
 import { findLabelId } from '../src/labels.js';
 
 const { GCP_PROJECT_ID } = process.env;
-const labelName = process.argv[2] ?? 'Gastos BBVA';
+const labelName = process.argv[2] ?? 'Gastos Visa';
 if (!GCP_PROJECT_ID) {
   console.error('GCP_PROJECT_ID is missing from the environment.');
   process.exit(1);

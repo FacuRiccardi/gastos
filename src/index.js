@@ -6,6 +6,7 @@ import { processNotification, renewWatch } from './sync.js';
 
 const logger = {
   info: (o) => console.log(JSON.stringify({ severity: 'INFO', ...o })),
+  warn: (o) => console.warn(JSON.stringify({ severity: 'WARNING', ...o })),
   error: (o) => console.error(JSON.stringify({ severity: 'ERROR', ...o })),
 };
 
@@ -65,7 +66,12 @@ function deps() {
     const oauth = JSON.parse(process.env.GMAIL_OAUTH_SECRET);
     depsCache = {
       logger,
-      config: { user: process.env.GMAIL_USER, labelName: process.env.GMAIL_LABEL_NAME },
+      config: {
+        user: process.env.GMAIL_USER,
+        labelName: process.env.GMAIL_LABEL_NAME,
+        // 'YYYY-MM-DD': Payway notices with an earlier purchase date are ignored. Empty means no limit.
+        ingestFrom: process.env.INGEST_FROM || null,
+      },
       store: createStore(new Firestore()),
       gmail: createGmailClient({ ...oauth, labelId: process.env.GMAIL_LABEL_ID, topicName: process.env.PUBSUB_TOPIC }),
     };

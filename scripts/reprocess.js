@@ -1,8 +1,8 @@
 // One-off backfill: loads into Firestore the labelled emails from the last N days that are missing.
 // Existing expenses are never overwritten. Uses the OAuth credentials stored in Secret Manager by
 // scripts/authorize.js and your gcloud Application Default Credentials for Firestore.
-// Usage: GCP_PROJECT_ID=<id> GMAIL_USER=<your gmail> node scripts/reprocess.js --days 35 ["Label name"]
-//   (label name defaults to "Gastos BBVA")
+// Usage: GCP_PROJECT_ID=<id> GMAIL_USER=<your gmail> [INGEST_FROM=YYYY-MM-DD] node scripts/reprocess.js --days 35 ["Label name"]
+//   (label name defaults to "Gastos Visa"; INGEST_FROM skips Payway notices with an earlier purchase date)
 import { spawnSync } from 'node:child_process';
 import { Firestore } from '@google-cloud/firestore';
 import { createGmailClient } from '../src/gmailClient.js';
@@ -13,7 +13,7 @@ const { GCP_PROJECT_ID, GMAIL_USER } = process.env;
 const args = process.argv.slice(2);
 const daysIndex = args.indexOf('--days');
 const days = Number(args[daysIndex + 1]);
-const labelName = args.find((a, i) => !a.startsWith('--') && i !== daysIndex + 1) ?? 'Gastos BBVA';
+const labelName = args.find((a, i) => !a.startsWith('--') && i !== daysIndex + 1) ?? 'Gastos Visa';
 
 if (!GCP_PROJECT_ID || !GMAIL_USER || daysIndex === -1 || !Number.isInteger(days) || days < 1) {
   console.error('Usage: GCP_PROJECT_ID=<id> GMAIL_USER=<gmail> node scripts/reprocess.js --days <N> ["Label name"]');
@@ -31,11 +31,12 @@ if (r.status !== 0) {
 
 const logger = {
   info: (o) => console.log(JSON.stringify(o)),
+  warn: (o) => console.warn(JSON.stringify(o)),
   error: (o) => console.error(JSON.stringify(o)),
 };
 const deps = {
   logger,
-  config: { user: GMAIL_USER, labelName },
+  config: { user: GMAIL_USER, labelName, ingestFrom: process.env.INGEST_FROM ?? null },
   store: createStore(new Firestore({ projectId: GCP_PROJECT_ID })),
   gmail: createGmailClient({ ...JSON.parse(r.stdout), labelId: '', topicName: '' }),
 };
