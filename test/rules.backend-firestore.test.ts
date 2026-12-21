@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, Timestamp, type Firestore } from 'firebase/firestore'
+import { deleteDoc, doc, getDoc, setDoc, Timestamp, type Firestore } from 'firebase/firestore'
 import { createFirestoreBackend } from '../web/src/data/firestoreBackend'
 import type { Backend } from '../web/src/data/backend'
 import type { UncategorizedItem } from '../web/src/data/types'
@@ -110,6 +110,7 @@ describe('firestore backend on an empty database', () => {
       merchants: [],
       people: [],
       months: [],
+      plans: [],
     })
     expect(await backend.readMonth('2026-10')).toBeNull()
     expect(await backend.readUncategorized()).toEqual([])
@@ -228,6 +229,81 @@ describe('firestore backend on a seeded database', () => {
     expect(await categoryOf('2026-10', 'p1')).toBe('c2')
     expect(await backend.readUncategorized()).toEqual([])
     expect((await backend.readConfig()).merchants).toContainEqual({ key: 'shop', merchant: 'Shop 1', categoryId: 'c2' })
+  })
+
+  describe('setPlanEdit', () => {
+    const rawPlan = {
+      merchant: 'TIENDA',
+      total: 300,
+      currency: 'ARS',
+      count: 3,
+      cardLast4: '1234',
+      cardType: 'credit',
+      cardHolder: 'ANA',
+      firstDate: '2026-09-10',
+      purchaseTime: '12:30',
+      created: 2,
+      status: 'active',
+    }
+    const cuota = (month: string, k: number) => ({ ...purchase(month, 'TIENDA'), installment: { plan: 'pl', number: k, of: 3 } })
+    const refs = [
+      { month: '2026-09', id: 'pl_1' },
+      { month: '2026-10', id: 'pl_2' },
+    ]
+    const editsOf = async (month: string) => (await getDoc(doc(householdDb(), `months/${month}`))).data()?.edits
+    const planEdits = async () => (await getDoc(doc(householdDb(), 'config/installments'))).data()?.edits
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore() as unknown as Firestore
+        await setDoc(doc(db, 'config/installments'), { plans: { pl: rawPlan }, edits: {} })
+        await setDoc(doc(db, 'months/2026-09'), { purchases: { pl_1: cuota('2026-09', 1) } }, { merge: true })
+        await setDoc(doc(db, 'months/2026-10'), { purchases: { pl_2: cuota('2026-10', 2) } }, { merge: true })
+        await setDoc(doc(db, 'meta/uncategorized'), { items: { pl_1: listed('2026-09', 'TIENDA'), pl_2: listed('2026-10', 'TIENDA') } }, { merge: true })
+      })
+    })
+
+    it('readConfig returns the plan', async () => {
+      expect((await backend.readConfig()).plans).toEqual([
+        { id: 'pl', merchant: 'TIENDA', total: 300, currency: 'ARS', count: 3, cardLast4: '1234', cardType: 'credit', cardHolder: 'ANA', firstDate: '2026-09-10', created: 2, status: 'active', categoryId: null, share: null },
+      ])
+    })
+
+    it('a category goes to the plan and every ref, with merchant memory and extra refs, in one batch', async () => {
+      await backend.setPlanEdit('pl', { category: 'c2' }, refs, { rememberMerchant: 'TIENDA', extraRefs: [{ month: '2026-09', id: 'p0' }] })
+      expect(await planEdits()).toEqual({ pl: { category: 'c2' } })
+      expect(await editsOf('2026-09')).toEqual({ pl_1: { category: 'c2' }, p0: { category: 'c2' } })
+      expect(await editsOf('2026-10')).toEqual({ p2: { category: 'c1' }, pl_2: { category: 'c2' } })
+      expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['p1'])
+      expect((await backend.readConfig()).merchants).toContainEqual({ key: 'tienda', merchant: 'TIENDA', categoryId: 'c2' })
+    })
+
+    it('a null category deletes the fields and lists what it is given', async () => {
+      await backend.setPlanEdit('pl', { category: 'c2' }, refs)
+      await backend.setPlanEdit('pl', { category: null }, refs, { listAsUncategorized: [item('pl_2', '2026-10', 'TIENDA')] })
+      expect(await planEdits()).toEqual({ pl: {} })
+      expect(await editsOf('2026-09')).toEqual({ pl_1: {} })
+      expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['pl_2', 'p1', 'p0'])
+    })
+
+    it('a share goes to the plan and every ref, and null deletes it', async () => {
+      const share = { personId: 'x', percent: 50 }
+      await backend.setPlanEdit('pl', { share }, refs)
+      expect(await planEdits()).toEqual({ pl: { share } })
+      expect(await editsOf('2026-10')).toEqual({ p2: { category: 'c1' }, pl_2: { share } })
+      expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['pl_2', 'p1', 'pl_1', 'p0'])
+      await backend.setPlanEdit('pl', { share: null }, refs)
+      expect(await planEdits()).toEqual({ pl: {} })
+      expect(await editsOf('2026-09')).toEqual({ pl_1: {} })
+    })
+
+    it('works when config/installments does not exist yet', async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'config/installments'))
+      })
+      await backend.setPlanEdit('pl', { category: 'c1' }, [])
+      expect(await planEdits()).toEqual({ pl: { category: 'c1' } })
+    })
   })
 
   it('setCategoryArchived archives and drops the given merchant keys', async () => {

@@ -5,6 +5,8 @@ import { cardKey, cycleKey, type Cycle } from '../cards/types'
 import type { CategoriesApi } from '../categories/categoriesApi'
 import type { FixedApi } from '../fixed/fixedApi'
 import type { CapsApi } from '../home/capsApi'
+import { installmentAmounts, installmentDate } from '../installments/math'
+import { installmentRefs, type Plan, type PlanEdit, type PlansApi } from '../installments/types'
 import type { Expense } from '../lib/expense'
 import { counts } from '../lib/status'
 import { merchantKey } from '../merchants/merchantKey'
@@ -46,6 +48,7 @@ export class DataStore {
   readonly fixedApi: FixedApi
   readonly ratesApi: RatesApi
   readonly capsApi: CapsApi
+  readonly plansApi: PlansApi
 
   private readonly backend: Backend
   private state: StoreState = { config: pending(), uncategorized: pending(), months: new Map() }
@@ -140,6 +143,8 @@ export class DataStore {
         return id
       },
       setShare: async (expense, share) => {
+        const plan = this.planOf(expense)
+        if (plan) return this.editPlan(plan, { share }, expense)
         await backend.setExpenseShare({ month: expense.month, id: expense.id }, share)
         this.applyShare(expense, share)
       },
@@ -181,6 +186,10 @@ export class DataStore {
         await backend.setCap(month, amount)
         this.patchMonth(month, (m) => ({ ...m, cap: amount, capInherited: false }))
       },
+    }
+
+    this.plansApi = {
+      setEdit: (plan, edit) => this.editPlan(plan, edit, null),
     }
   }
 
@@ -242,14 +251,74 @@ export class DataStore {
   async categorize(expense: Expense, categoryId: string | null): Promise<void> {
     const key = merchantKey(expense.merchant)
     if (!categoryId || !key) return this.setCategory(expense, categoryId)
-    const sameMerchant = (this.state.uncategorized.data ?? []).filter((i) => i.id !== expense.id && merchantKey(i.merchant) === key)
-    const refs: PurchaseRef[] = [{ month: expense.month, id: expense.id }, ...sameMerchant.map((i) => ({ month: i.month, id: i.id }))]
+    const plan = this.planOf(expense)
+    const skip = new Set([expense.id, ...(plan ? installmentRefs(plan).map((r) => r.id) : [])])
+    const sameMerchant = (this.state.uncategorized.data ?? []).filter((i) => !skip.has(i.id) && merchantKey(i.merchant) === key)
+    const others: PurchaseRef[] = sameMerchant.map((i) => ({ month: i.month, id: i.id }))
+    if (plan) return this.editPlan(plan, { category: categoryId }, expense, { merchant: expense.merchant, extraRefs: others })
+    const refs: PurchaseRef[] = [{ month: expense.month, id: expense.id }, ...others]
     await this.backend.categorizeMerchant(expense.merchant, categoryId, refs)
     this.rememberLocally(expense.merchant, categoryId)
     this.applyCategory(refs, categoryId)
   }
 
+  private planOf(expense: Expense): Plan | null {
+    const id = expense.installment?.plan
+    return (id && this.state.config.data?.plans.find((p) => p.id === id)) || null
+  }
+
+  /**
+   * Writes a category or share to an installment plan and to every installment already created, in one batch, and
+   * mirrors it in what is loaded. `own` is the installment the user edited, if any: it is included even when the
+   * loaded plan does not count it yet. `memory` also remembers the merchant and categorizes `extraRefs`.
+   */
+  private async editPlan(plan: Plan, edit: PlanEdit, own: Expense | null, memory?: { merchant: string; extraRefs: PurchaseRef[] }) {
+    const refs = installmentRefs(plan)
+    if (own && !refs.some((r) => r.id === own.id)) refs.push({ month: own.month, id: own.id })
+    const category = 'category' in edit ? (edit.category ?? null) : undefined
+    const listed = category === null ? this.planUncategorized(plan, refs, own) : []
+    await this.backend.setPlanEdit(plan.id, edit, refs, {
+      ...(memory && category ? { rememberMerchant: memory.merchant, extraRefs: memory.extraRefs } : {}),
+      ...(listed.length ? { listAsUncategorized: listed } : {}),
+    })
+
+    const share = 'share' in edit ? (edit.share ?? null) : undefined
+    const changes = { ...(category !== undefined ? { categoryId: category } : {}), ...(share !== undefined ? { share } : {}) }
+    this.patchConfig((c) => ({ ...c, plans: c.plans.map((p) => (p.id === plan.id ? { ...p, ...changes } : p)) }))
+    const ids = new Set(refs.map((r) => r.id))
+    for (const month of new Set(refs.map((r) => r.month))) {
+      if (!this.state.months.has(month)) continue
+      this.patchMonth(month, (m) => ({ ...m, expenses: m.expenses.map((e) => (ids.has(e.id) ? { ...e, ...changes } : e)) }))
+    }
+    if (category) this.patchUncategorized((list) => list.filter((i) => !ids.has(i.id)))
+    if (memory && category) {
+      this.rememberLocally(memory.merchant, category)
+      this.applyCategory(memory.extraRefs, category)
+    }
+    if (listed.length) {
+      const fresh = new Set(listed.map((i) => i.id))
+      this.patchUncategorized((list) => [...list.filter((i) => !fresh.has(i.id)), ...listed].sort(newestFirst))
+    }
+  }
+
+  // The installments of `refs` that count, as uncategorized items: from the loaded purchase when there is one, else
+  // from the plan (every installment of an active plan is approved; a cancelled plan's are reversed).
+  private planUncategorized(plan: Plan, refs: PurchaseRef[], own: Expense | null): UncategorizedItem[] {
+    const amounts = installmentAmounts(plan.total, plan.count)
+    return refs.flatMap((ref): UncategorizedItem[] => {
+      const loaded = own?.id === ref.id ? own : this.state.months.get(ref.month)?.data?.expenses.find((e) => e.id === ref.id)
+      if (loaded) return counts(loaded) ? [expenseToUncategorized(loaded)] : []
+      if (plan.status !== 'active') return []
+      const k = Number(ref.id.slice(plan.id.length + 1))
+      const date = installmentDate(plan.firstDate, k)
+      const { merchant, currency, cardLast4, cardType, cardHolder } = plan
+      return [{ id: ref.id, month: monthOfDay(date), merchant, amount: amounts[k - 1], currency, purchaseDate: new Date(`${date}T00:00:00-03:00`), cardLast4, cardType, cardHolder }]
+    })
+  }
+
   private async setCategory(expense: Expense, categoryId: string | null) {
+    const plan = this.planOf(expense)
+    if (plan) return this.editPlan(plan, { category: categoryId }, expense)
     const ref = { month: expense.month, id: expense.id }
     const listed = categoryId === null && counts(expense) ? expenseToUncategorized(expense) : null
     await this.backend.setExpenseCategory(ref, categoryId, listed)

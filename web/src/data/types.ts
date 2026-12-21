@@ -1,6 +1,7 @@
 import type { CardsData } from '../cards/cardsApi'
 import type { Category } from '../categories/types'
 import type { FixedType } from '../fixed/fixedApi'
+import type { Plan } from '../installments/types'
 import type { Expense } from '../lib/expense'
 import type { MerchantEntry } from '../merchants/merchantsApi'
 import type { Entry } from '../money/entries'
@@ -30,6 +31,8 @@ export type AppConfig = {
   merchants: MerchantEntry[]
   people: Person[]
   months: MonthId[]
+  // Installment plans of config/installments, by id.
+  plans: Plan[]
 }
 
 export type UncategorizedItem = {

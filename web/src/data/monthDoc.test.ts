@@ -151,6 +151,7 @@ describe('monthDoc', () => {
       merchants: [],
       people: [],
       months: ['2026-08', '2026-09', '2026-10'],
+      plans: [],
     })
     const full = toAppConfig({
       cards: {
@@ -176,7 +177,37 @@ describe('monthDoc', () => {
       merchants: [{ key: 'shop', merchant: 'SHOP', categoryId: 'c1' }],
       people: [],
       months: [],
+      plans: [],
     })
+  })
+
+  it('toAppConfig maps installment plans with their edits', () => {
+    const raw = (over: Record<string, unknown> = {}) => ({
+      merchant: 'TIENDA',
+      total: 600,
+      currency: 'ARS',
+      count: 6,
+      cardLast4: '1234',
+      cardType: 'credit',
+      cardHolder: 'ANA',
+      firstDate: '2026-09-10',
+      purchaseTime: '12:30',
+      created: 3,
+      status: 'active',
+      ...over,
+    })
+    const config = toAppConfig({
+      installments: {
+        plans: { pb: raw({ status: 'cancelled' }), pa: raw() },
+        edits: { pa: { category: 'c1', share: { personId: 'x', percent: 50 } }, pz: { category: 'c2' } },
+      },
+    })
+    const plan = { id: 'pa', merchant: 'TIENDA', total: 600, currency: 'ARS', count: 6, cardLast4: '1234', cardType: 'credit', cardHolder: 'ANA', firstDate: '2026-09-10', created: 3 }
+    expect(config.plans).toEqual([
+      { ...plan, status: 'active', categoryId: 'c1', share: { personId: 'x', percent: 50 } },
+      { ...plan, id: 'pb', status: 'cancelled', categoryId: null, share: null },
+    ])
+    expect(toAppConfig({ installments: null }).plans).toEqual([])
   })
 
   it('toAppConfig reads the month of each cycle', () => {

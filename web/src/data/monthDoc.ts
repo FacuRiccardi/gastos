@@ -5,6 +5,7 @@ import type { Card } from '../cards/types'
 import type { Category } from '../categories/types'
 import type { FixedData, FixedType } from '../fixed/fixedApi'
 import type { Caps } from '../home/capsApi'
+import type { Plan } from '../installments/types'
 import type { Expense } from '../lib/expense'
 import type { MerchantEntry } from '../merchants/merchantsApi'
 import type { Entry, EntryKind } from '../money/entries'
@@ -70,7 +71,37 @@ export function toMonthData(id: MonthId, raw: Raw): MonthData {
   }
 }
 
-type RawConfig = { cards?: Raw | null; categories?: Raw | null; fixedTypes?: Raw | null; merchants?: Raw | null; people?: Raw | null; months?: Raw | null }
+type RawConfig = {
+  cards?: Raw | null
+  categories?: Raw | null
+  fixedTypes?: Raw | null
+  merchants?: Raw | null
+  people?: Raw | null
+  months?: Raw | null
+  installments?: Raw | null
+}
+
+/** The plans of `config/installments`, with the category and share of their `edits`. */
+function toPlans(raw: Raw | null | undefined): Plan[] {
+  const edits = mapOf(raw?.edits)
+  return byKey(mapOf(raw?.plans)).map(
+    ([id, d]): Plan => ({
+      id,
+      merchant: d.merchant as string,
+      total: d.total as number,
+      currency: d.currency as string,
+      count: d.count as number,
+      cardLast4: d.cardLast4 as string,
+      cardType: d.cardType as Plan['cardType'],
+      cardHolder: d.cardHolder as string,
+      firstDate: d.firstDate as string,
+      created: d.created as number,
+      status: d.status as Plan['status'],
+      categoryId: (edits[id]?.category as string | undefined) ?? null,
+      share: toShare(edits[id]?.share),
+    }),
+  )
+}
 
 export function toAppConfig(raw: RawConfig): AppConfig {
   const cards = raw.cards ?? {}
@@ -108,7 +139,7 @@ export function toAppConfig(raw: RawConfig): AppConfig {
     .map(([id, d]): Person => ({ id, name: (d.name as string | undefined) ?? '' }))
     .sort(byName)
   const months = [...((raw.months?.list as MonthId[] | undefined) ?? [])].sort()
-  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, people, months }
+  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, people, months, plans: toPlans(raw.installments) }
 }
 
 /** The `meta/uncategorized` document, newest purchase first. */

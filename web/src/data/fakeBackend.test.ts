@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Expense } from '../lib/expense'
+import type { Plan } from '../installments/types'
 import { createFakeBackend } from './fakeBackend'
 import type { MonthData, UncategorizedItem } from './types'
 
@@ -81,7 +82,7 @@ describe('fake backend', () => {
     await backend.readMonth('2026-10')
     await backend.readMonth('2030-01')
     await backend.readUncategorized()
-    expect(backend.reads).toEqual(['config', 'config', 'config', 'config', 'config', 'config', 'month:2026-10', 'month:2030-01', 'uncategorized'])
+    expect(backend.reads).toEqual(['config', 'config', 'config', 'config', 'config', 'config', 'config', 'month:2026-10', 'month:2030-01', 'uncategorized'])
   })
 
   it('reads an empty database as empty lists', async () => {
@@ -94,6 +95,7 @@ describe('fake backend', () => {
       merchants: [],
       people: [],
       months: [],
+      plans: [],
     })
     expect(await backend.readMonth('2026-10')).toBeNull()
     expect(await backend.readUncategorized()).toEqual([])
@@ -173,6 +175,106 @@ describe('fake backend', () => {
     expect(await categoryOf(backend, '2026-10', 'p1')).toBe('c2')
     expect(await backend.readUncategorized()).toEqual([])
     expect((await backend.readConfig()).merchants).toContainEqual({ key: 'shop', merchant: 'Shop 1', categoryId: 'c2' })
+  })
+
+  describe('setPlanEdit', () => {
+    const plan: Plan = {
+      id: 'pl',
+      merchant: 'TIENDA',
+      total: 300,
+      currency: 'ARS',
+      count: 3,
+      cardLast4: '1234',
+      cardType: 'credit',
+      cardHolder: 'ANA',
+      firstDate: '2026-09-10',
+      created: 2,
+      status: 'active',
+      categoryId: null,
+      share: null,
+    }
+    const cuota = (k: number, monthId: string): Expense => ({ ...expense(`pl_${k}`, monthId, 'TIENDA'), installment: { plan: 'pl', number: k, of: 3 } })
+    const refs = [
+      { month: '2026-09', id: 'pl_1' },
+      { month: '2026-10', id: 'pl_2' },
+    ]
+    const withPlan = () =>
+      createFakeBackend({
+        config: { plans: [plan] },
+        months: [
+          month('2026-09', { expenses: [cuota(1, '2026-09'), expense('p0', '2026-09', 'TIENDA')] }),
+          month('2026-10', { expenses: [cuota(2, '2026-10')] }),
+        ],
+        uncategorized: [item('pl_1', '2026-09', 'TIENDA'), item('pl_2', '2026-10', 'TIENDA'), item('p0', '2026-09', 'TIENDA')],
+      })
+    const edits = async (backend: ReturnType<typeof withPlan>) =>
+      [...((await backend.readMonth('2026-09'))?.expenses ?? []), ...((await backend.readMonth('2026-10'))?.expenses ?? [])]
+        .map((e) => [e.id, e.categoryId, e.share])
+        .sort()
+
+    it('reads the seeded plan back', async () => {
+      expect((await withPlan().readConfig()).plans).toEqual([plan])
+    })
+
+    it('with a category writes the plan and every ref and takes the refs off the list', async () => {
+      const backend = withPlan()
+      await backend.setPlanEdit('pl', { category: 'c2' }, refs)
+      expect((await backend.readConfig()).plans[0].categoryId).toBe('c2')
+      expect(await edits(backend)).toEqual([
+        ['p0', null, null],
+        ['pl_1', 'c2', null],
+        ['pl_2', 'c2', null],
+      ])
+      expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['p0'])
+    })
+
+    it('with merchant memory also remembers the merchant and categorizes the extra refs', async () => {
+      const backend = withPlan()
+      await backend.setPlanEdit('pl', { category: 'c2' }, refs, { rememberMerchant: 'TIENDA', extraRefs: [{ month: '2026-09', id: 'p0' }] })
+      expect(await edits(backend)).toEqual([
+        ['p0', 'c2', null],
+        ['pl_1', 'c2', null],
+        ['pl_2', 'c2', null],
+      ])
+      expect(await backend.readUncategorized()).toEqual([])
+      expect((await backend.readConfig()).merchants).toContainEqual({ key: 'tienda', merchant: 'TIENDA', categoryId: 'c2' })
+    })
+
+    it('with a null category clears the plan and the refs and lists what it is given', async () => {
+      const backend = withPlan()
+      await backend.setPlanEdit('pl', { category: 'c2' }, refs)
+      await backend.setPlanEdit('pl', { category: null }, refs, { listAsUncategorized: [item('pl_2', '2026-10', 'TIENDA')] })
+      expect((await backend.readConfig()).plans[0].categoryId).toBeNull()
+      expect(await edits(backend)).toEqual([
+        ['p0', null, null],
+        ['pl_1', null, null],
+        ['pl_2', null, null],
+      ])
+      expect((await backend.readUncategorized()).map((i) => i.id)).toEqual(['pl_2', 'p0'])
+    })
+
+    it('writes and clears the share of the plan and every ref, keeping the category', async () => {
+      const backend = withPlan()
+      const share = { personId: 'x', percent: 50 }
+      await backend.setPlanEdit('pl', { category: 'c1' }, refs)
+      await backend.setPlanEdit('pl', { share }, refs)
+      expect((await backend.readConfig()).plans[0]).toMatchObject({ categoryId: 'c1', share })
+      expect(await edits(backend)).toEqual([
+        ['p0', null, null],
+        ['pl_1', 'c1', share],
+        ['pl_2', 'c1', share],
+      ])
+      await backend.setPlanEdit('pl', { share: null }, refs)
+      expect((await backend.readConfig()).plans[0]).toMatchObject({ categoryId: 'c1', share: null })
+      expect((await edits(backend)).map((e) => e[2])).toEqual([null, null, null])
+    })
+
+    it('works before config/installments exists and fails when a ref month is missing', async () => {
+      const backend = seeded()
+      await backend.setPlanEdit('pl', { category: 'c1' }, [])
+      expect((await backend.readConfig()).plans).toEqual([])
+      await expect(backend.setPlanEdit('pl', { category: 'c1' }, [{ month: '2030-01', id: 'pl_1' }])).rejects.toThrow()
+    })
   })
 
   it('setCategoryArchived archives and drops the given merchant keys', async () => {
