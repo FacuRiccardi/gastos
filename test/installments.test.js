@@ -50,6 +50,12 @@ describe('installmentDate', () => {
   it('clamps to the last day of shorter months', () => {
     expect(installmentDate('2027-01-31', 2)).toBe('2027-02-28');
     expect(installmentDate('2027-12-31', 3)).toBe('2028-02-29');
+    expect(installmentDate('2028-02-29', 13)).toBe('2029-02-28');
+  });
+
+  it('goes back to the original day when the month is long enough again', () => {
+    expect(installmentDate('2027-01-31', 3)).toBe('2027-03-31');
+    expect(installmentDate('2027-03-31', 2)).toBe('2027-04-30');
   });
 });
 
@@ -69,6 +75,11 @@ describe('dueInstallments', () => {
     expect(dueInstallments({ ...plan, status: 'cancelled' }, '2027-03-08')).toEqual([]);
   });
 
+  it('counts a clamped installment as due on the last day of its month', () => {
+    const clamped = { firstDate: '2027-01-31', count: 3, created: 1, status: 'active' };
+    expect(dueInstallments(clamped, '2027-02-28')).toEqual([2]);
+  });
+
   it('never goes past the last installment', () => {
     expect(dueInstallments({ ...plan, created: 11 }, '2030-01-01')).toEqual([12]);
   });
@@ -83,8 +94,8 @@ describe('movementId', () => {
     expect(movementId({ ...base, cardHolder: 'MARIA' })).toBe(movementId(base));
   });
 
-  it('is not sensitive to how the amount is written', () => {
-    expect(movementId({ ...base, amount: 1234.5 })).toBe(movementId({ ...base, amount: 1234.50 }));
+  it('absorbs floating point noise in the amount', () => {
+    expect(movementId({ ...base, amount: 0.1 + 0.2 })).toBe(movementId({ ...base, amount: 0.3 }));
   });
 
   it('changes with the purchase time', () => {
