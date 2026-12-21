@@ -20,7 +20,7 @@ type RowProps = {
   sharing?: Sharing
 }
 
-// Date / merchant / amount rows. A rejected purchase is greyed and badged.
+// Date / merchant / amount rows. A purchase that does not count (rejected or reversed) is greyed and badged.
 export function PurchasesTable({ expenses, categories, onCategoryChange, cardOf, sharing }: RowProps & { expenses: Expense[] }) {
   return (
     <Table className="max-sm:block">
