@@ -47,6 +47,7 @@ describe('monthDoc', () => {
       cardType: 'credit',
       cardHolder: 'ANA',
       status: 'approved',
+      installment: null,
       categoryId: 'Super',
       share: null,
     })
@@ -64,6 +65,26 @@ describe('monthDoc', () => {
   it('a purchase without edits has categoryId null', () => {
     const month = toMonthData('2026-10', { ...emptyMonth, purchases: { a: purchase('2026-10-02T03:00:00Z') }, edits: { a: { note: 'x' } } })
     expect(month.expenses[0].categoryId).toBeNull()
+  })
+
+  it('reads the installment of a purchase, or null when it has none', () => {
+    const month = toMonthData('2026-10', {
+      ...emptyMonth,
+      purchases: {
+        a: { ...purchase('2026-10-02T03:00:00Z'), installment: { plan: 'plan1', number: 3, of: 12 }, reversedBy: 'x', purchaseTime: '10:00' },
+        b: purchase('2026-10-03T03:00:00Z'),
+      },
+    })
+    const find = (id: string) => month.expenses.find((e) => e.id === id)
+    expect(find('a')?.installment).toEqual({ plan: 'plan1', number: 3, of: 12 })
+    expect(find('b')?.installment).toBeNull()
+    expect(find('a')).not.toHaveProperty('reversedBy')
+    expect(find('a')).not.toHaveProperty('purchaseTime')
+  })
+
+  it('keeps the reversed status', () => {
+    const month = toMonthData('2026-10', { ...emptyMonth, purchases: { a: { ...purchase('2026-10-02T03:00:00Z'), status: 'reversed' } } })
+    expect(month.expenses[0].status).toBe('reversed')
   })
 
   it('reads the share of a purchase, only when it is well formed', () => {

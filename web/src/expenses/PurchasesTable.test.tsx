@@ -40,6 +40,37 @@ describe('PurchasesTable', () => {
     expect(within(approvedRow).queryByText(strings.expenses.rejected)).not.toBeInTheDocument()
   })
 
+  it('shows a Reversed badge and greys the row only on reversed rows', () => {
+    render(<PurchasesTable expenses={[expense({ merchant: 'APROBADA' }), expense({ merchant: 'REVERTIDA', status: 'reversed' })]} />)
+    const reversedRow = screen.getByText('REVERTIDA').closest('tr') as HTMLElement
+    const approvedRow = screen.getByText('APROBADA').closest('tr') as HTMLElement
+    expect(within(reversedRow).getByText('Revertida')).toBeInTheDocument()
+    expect(reversedRow).toHaveClass('text-muted-foreground')
+    expect(within(approvedRow).queryByText('Revertida')).not.toBeInTheDocument()
+  })
+
+  it('shows the installment badge next to the merchant, only on installment rows', () => {
+    render(
+      <PurchasesTable
+        expenses={[
+          expense({ merchant: 'EN CUOTAS', installment: { plan: 'p1', number: 3, of: 12 } }),
+          expense({ merchant: 'CONTADO', installment: null }),
+          expense({ merchant: 'SIN CAMPO' }),
+        ]}
+      />,
+    )
+    const row = screen.getByText('EN CUOTAS').closest('tr') as HTMLElement
+    expect(within(row).getByText('cuota 3/12')).toBeInTheDocument()
+    expect(screen.getByText('CONTADO').closest('tr')).not.toHaveTextContent('cuota')
+    expect(screen.getByText('SIN CAMPO').closest('tr')).not.toHaveTextContent('cuota')
+  })
+
+  it('gives a reversed purchase no share button', () => {
+    const sharing = { people: [{ id: 'pa', name: 'Cuñada' }], api: { createPerson: vi.fn(), setShare: vi.fn() } }
+    render(<PurchasesTable sharing={sharing} expenses={[expense({ merchant: 'REVERTIDA', status: 'reversed' })]} />)
+    expect(screen.queryByRole('button', { name: strings.shared.shareAria('REVERTIDA') })).not.toBeInTheDocument()
+  })
+
   it('shows a card column only when given a card label', () => {
     const { unmount } = render(<PurchasesTable expenses={[expense({ merchant: 'CON TARJETA' })]} cardOf={() => '····1234 · Visa'} />)
     expect(screen.getByRole('columnheader', { name: strings.expenses.columns.card })).toBeInTheDocument()

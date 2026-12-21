@@ -15,6 +15,7 @@ const expense = (id: string, month: string, merchant: string, categoryId: string
   cardType: 'credit',
   cardHolder: 'ANA',
   status: 'approved',
+  installment: null,
   categoryId,
   share: null,
 })

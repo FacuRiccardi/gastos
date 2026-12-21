@@ -12,7 +12,9 @@ export type Expense = {
   cardLast4: string
   cardType: 'credit' | 'debit'
   cardHolder: string
-  status?: 'approved' | 'rejected'
+  status?: 'approved' | 'rejected' | 'reversed'
+  // Set when the purchase is one installment (cuota) of a plan; null or absent otherwise.
+  installment?: { plan: string; number: number; of: number } | null
   // Id of a document of the `categories` collection; absent when the purchase is uncategorized.
   categoryId?: string | null
   // What part of the purchase is not ours; absent or null when it is not shared.

@@ -62,6 +62,7 @@ function monthDoc(m: MonthData): Patch {
           cardType: e.cardType,
           cardHolder: e.cardHolder,
           status: e.status,
+          ...(e.installment ? { installment: { ...e.installment } } : {}),
         },
       ]),
     ),

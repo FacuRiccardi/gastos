@@ -125,6 +125,9 @@ describe('DataStore', () => {
 
     await store.categoriesApi.setExpenseCategory({ ...p1, status: 'rejected' }, null)
     expect(listed(store)).not.toContain('p1')
+
+    await store.categoriesApi.setExpenseCategory({ ...p1, status: 'reversed' }, null)
+    expect(listed(store)).not.toContain('p1')
     expect(backend.reads).toHaveLength(reads)
   })
 

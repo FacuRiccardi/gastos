@@ -46,6 +46,12 @@ describe('buildBreakdown', () => {
     expect(b.slices.map((s) => s.id)).toEqual(['food'])
   })
 
+  it('ignores reversed purchases', () => {
+    const b = run([expense({ categoryId: 'food', amount: 100 }), expense({ categoryId: 'fun', amount: 500, status: 'reversed' })])
+    expect(b.slices.map((s) => s.id)).toEqual(['food'])
+    expect(b.total).toBe(100)
+  })
+
   it('leaves other currencies out and reports them', () => {
     const b = run([expense({ categoryId: 'food', amount: 100 }), expense({ categoryId: 'food', amount: 50, currency: 'USD' })])
     expect(b.total).toBe(100)

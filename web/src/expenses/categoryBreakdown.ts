@@ -1,5 +1,6 @@
 import type { Category } from '@/categories/types'
 import type { Expense } from '@/lib/expense'
+import { counts } from '@/lib/status'
 
 // `top` are the merchants that weigh the most inside the slice (what it is made of).
 export type Slice = { id: string; name: string; color: string; amount: number; percent: number; top: { merchant: string; amount: number }[] }
@@ -35,7 +36,7 @@ export function buildBreakdown(
   const totals = new Map<string, { name: string; color: string; amount: number; merchants: Map<string, number> }>()
   let hasForeign = false
   for (const e of expenses) {
-    if (e.status === 'rejected') continue
+    if (!counts(e)) continue
     if (e.currency !== 'ARS' && !(e.currency === 'USD' && usdRate)) {
       hasForeign = true
       continue

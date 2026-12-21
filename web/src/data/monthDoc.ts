@@ -28,6 +28,11 @@ function toShare(value: unknown): Share | null {
   return typeof share?.personId === 'string' && typeof share.percent === 'number' ? { personId: share.personId, percent: share.percent } : null
 }
 
+function toInstallment(value: unknown): Expense['installment'] {
+  const i = value as Partial<NonNullable<Expense['installment']>> | null | undefined
+  return typeof i?.plan === 'string' && typeof i.number === 'number' && typeof i.of === 'number' ? { plan: i.plan, number: i.number, of: i.of } : null
+}
+
 function toEntry(id: string, d: Raw): Entry {
   return { id, amount: d.amount as number, currency: d.currency as Entry['currency'], date: d.date as string, ...(d.owner ? { owner: d.owner as string } : {}) }
 }
@@ -47,6 +52,7 @@ export function toMonthData(id: MonthId, raw: Raw): MonthData {
       cardType: p.cardType as Expense['cardType'],
       cardHolder: p.cardHolder as string,
       status: p.status as Expense['status'],
+      installment: toInstallment(p.installment),
       categoryId: (edits[purchaseId]?.category as string | undefined) ?? null,
       share: toShare(edits[purchaseId]?.share),
     }),

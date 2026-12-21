@@ -6,6 +6,7 @@ import type { CategoriesApi } from '../categories/categoriesApi'
 import type { FixedApi } from '../fixed/fixedApi'
 import type { CapsApi } from '../home/capsApi'
 import type { Expense } from '../lib/expense'
+import { counts } from '../lib/status'
 import { merchantKey } from '../merchants/merchantKey'
 import type { MerchantsApi } from '../merchants/merchantsApi'
 import type { EntriesApi, Entry, EntryKind } from '../money/entries'
@@ -250,7 +251,7 @@ export class DataStore {
 
   private async setCategory(expense: Expense, categoryId: string | null) {
     const ref = { month: expense.month, id: expense.id }
-    const listed = categoryId === null && expense.status !== 'rejected' ? expenseToUncategorized(expense) : null
+    const listed = categoryId === null && counts(expense) ? expenseToUncategorized(expense) : null
     await this.backend.setExpenseCategory(ref, categoryId, listed)
     this.applyCategory([ref], categoryId)
     if (listed) this.patchUncategorized((list) => [...list.filter((i) => i.id !== listed.id), listed].sort(newestFirst))

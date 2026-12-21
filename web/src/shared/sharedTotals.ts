@@ -1,11 +1,12 @@
 import type { Expense } from '@/lib/expense'
+import { counts } from '@/lib/status'
 import { strings } from '@/strings'
 import type { Person } from './types'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 export function shareAmount(e: Expense): number {
-  if (!e.share || e.status === 'rejected') return 0
+  if (!e.share || !counts(e)) return 0
   return r2((e.amount * e.share.percent) / 100)
 }
 
