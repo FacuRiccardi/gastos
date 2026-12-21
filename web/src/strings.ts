@@ -266,6 +266,12 @@ export const strings = {
     noMore: 'No hay compras anteriores',
     empty: 'Todavía no hay compras.',
   },
+  upcoming: {
+    title: 'Próximos meses',
+    subtitle: 'Cuotas que ya están comprometidas',
+    monthTotal: 'Total del mes',
+    installments: (count: number) => (count === 1 ? '1 cuota' : `${count} cuotas`),
+  },
   gastos: {
     installmentBadge: (n: number, of: number) => `cuota ${n}/${of}`,
     reversed: 'Revertida',
