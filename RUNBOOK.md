@@ -77,9 +77,10 @@ The service only loads new emails and, once a day, the last 3 days. To load olde
    ```powershell
    $env:GCP_PROJECT_ID = '<project-id>'
    $env:GMAIL_USER = '<your-gmail-address>'
+   $env:INGEST_FROM = '<cutover day>'
    node scripts/reprocess.js --days 35
    ```
-   `reprocess.js` uses the `Gastos Visa` label (pass another name as the last argument) and reads `INGEST_FROM` from the environment if you set it. Existing purchases are never overwritten, and the installments of a plan that already exist are not created twice.
+   `reprocess.js` uses the `Gastos Visa` label (pass another name as the last argument). `INGEST_FROM` is required and should be the same cutover day as `ingest_from` in Terraform, so notices of purchases BBVA already loaded are skipped; the script refuses to run without it. Only if you really want every notice of the window, whatever its date, pass `--no-ingest-from` instead. Existing purchases are never overwritten, and the installments of a plan that already exist are not created twice.
 
 ## Switching to Visa notices
 
@@ -115,6 +116,8 @@ One-time change of the source: purchases used to come from the BBVA emails and n
    ```
    It deletes the BBVA purchase, creates the plan, creates the installments whose date has arrived and moves the category and share to the plan. It is safe to run again: a plan that already exists is not converted twice. For an older plan with no notice, convert it by hand with the BBVA purchase's month and ID (from the Firestore console) and its number of installments: `node scripts/convert-installments.js --manual 2026-10/<purchaseId>:<N> --apply` (the option can be repeated).
 6. **Check the cutover day's purchases by hand.** In *Gastos* (or `months/<YYYY-MM>` in the Firestore console) look at that day: a purchase made before the switch can be there twice, once from BBVA and once from the Payway notice (the cutover day is included in `ingest_from`). Keep the Payway one: remove the BBVA entry from the `purchases` map of its month document (and from `meta/uncategorized` if it is listed there). The web app cannot delete purchases.
+
+   For the next 30 days, a Payway reversal of a purchase that BBVA loaded will not find it (the merchant text of the two sources differs), so it is not applied and `process-notification` logs a `WARNING` ("Reversal without a matching purchase", with merchant, amount and date). Check those warnings in the logs and mark each such purchase by hand: in its month document set the purchase's `status` to `reversed`, and remove it from `meta/uncategorized` if it is listed there.
 7. **Remove the BBVA filter** in Gmail (*Settings → Filters and Blocked Addresses*). The `Gastos BBVA` label can stay or be deleted; the service no longer watches it.
 
 To go back before step 5, set `gmail_label_id` and `gmail_label_name` to the BBVA label's values, clear `ingest_from` and run `terraform apply` from the commit before this change.
