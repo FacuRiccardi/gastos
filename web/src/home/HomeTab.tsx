@@ -8,14 +8,15 @@ import { homeMonths } from '@/data/monthsFor'
 import { useSharing } from '@/shared/useSharing'
 import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
-import { HomeScreen } from './HomeScreen'
+import { HomeScreen, type HomeTarget } from './HomeScreen'
+import { pendingStatementTaxes } from '@/statementTaxes/logic'
 
 export function HomeTab({
   onCategoryChange,
   onNavigate,
 }: {
   onCategoryChange: (expense: Expense, categoryId: string | null) => void
-  onNavigate: (tab: 'toCategorize' | 'fixed' | 'money' | 'cards') => void
+  onNavigate: (tab: HomeTarget, month?: string) => void
 }) {
   const config = useConfig()
   const uncategorized = useUncategorized()
@@ -34,6 +35,8 @@ export function HomeTab({
       caps: capsOf(m),
       rates: ratesOf(m),
       newCards: findUnassignedCards(config.data.seenCards, config.data.cards.cards, config.data.cards.accounts),
+      // In memory: the cycles and the taxes come with the config, so checking the whole history reads nothing.
+      pendingTaxes: pendingStatementTaxes(config.data.cards.cycles, config.data.cards.accounts, config.data.statementTaxes, today),
     }
   }, [config.data, months.data])
 
@@ -53,6 +56,7 @@ export function HomeTab({
       rates={data.rates}
       uncategorizedCount={uncategorized.data?.length ?? 0}
       newCards={data.newCards}
+      pendingTaxes={data.pendingTaxes}
       onCategoryChange={onCategoryChange}
       sharing={sharing}
       onNavigate={onNavigate}

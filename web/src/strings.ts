@@ -106,6 +106,10 @@ export const strings = {
     goCategorize: 'Categorizar compras',
     newCards: (n: number, cards: string) => (n === 1 ? `Hay una tarjeta nueva sin cuenta asignada: ${cards}.` : `Hay ${n} tarjetas nuevas sin cuenta asignada: ${cards}.`),
     goCards: 'Asignar cuenta',
+    missingTaxes: (n: number, list: string | null) =>
+      n === 1 ? `Faltan cargar los impuestos del resumen de ${list}.` : list ? `Faltan cargar los impuestos de ${n} resúmenes: ${list}.` : `Faltan cargar los impuestos de ${n} resúmenes.`,
+    shortTaxes: (n: number) => `impuestos de ${n} ${n === 1 ? 'resumen' : 'resúmenes'}`,
+    goTaxes: 'Cargar impuestos',
   },
   history: {
     title: 'Histórico',
