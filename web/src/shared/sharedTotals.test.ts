@@ -36,6 +36,10 @@ describe('shareAmount', () => {
     expect(shareAmount(expense({ status: 'rejected' }))).toBe(0)
   })
 
+  it('is zero for a reversed purchase', () => {
+    expect(shareAmount(expense({ status: 'reversed' }))).toBe(0)
+  })
+
   it('is zero when not shared', () => {
     expect(shareAmount(expense({ share: undefined }))).toBe(0)
     expect(shareAmount(expense({ share: null }))).toBe(0)

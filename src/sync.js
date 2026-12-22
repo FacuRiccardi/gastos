@@ -1,10 +1,13 @@
 import { extractMessage, extractHeaders } from './message.js';
 import { merchantKey } from './merchant.js';
-import { parsePurchaseApproved, ParseError } from './parser.js';
+import { parsePayway } from './payway.js';
+import { ParseError } from './errors.js';
+import { movementId, todayInBuenosAires } from './installments.js';
 
-// Sender and subject of the bank's emails (external data, in Spanish: "Compra aprobada" = "Approved purchase")
-const SENDER = 'avisos-bbva-ar@bbva.com';
-const SUBJECT = 'Compra aprobada';
+// Sender and subject of the Payway (Visa) notices (external data, in Spanish:
+// "Novedades de tus transacciones" = "News about your transactions")
+const SENDER = 'alertas@infomistarjetas.com';
+const SUBJECT = 'Novedades de tus transacciones';
 
 export class HistoryExpiredError extends Error {
   constructor(message = 'The historyId has expired') {
@@ -13,24 +16,55 @@ export class HistoryExpiredError extends Error {
   }
 }
 
-function isApprovedPurchase(headers) {
+function isPaywayNotice(headers) {
   return headers.sender.toLowerCase() === SENDER && headers.subject.trim() === SUBJECT;
 }
 
-// Returns true if a new expense was saved. Emails that cannot be parsed are logged as ERROR
-// (which triggers the alert) and skipped; transient failures propagate so Pub/Sub retries.
-async function processMessage({ gmail, store, logger }, id) {
+// Returns true if a new purchase or installment plan was saved (a reversal never counts). Emails that
+// cannot be parsed are logged as ERROR (which triggers the alert) and skipped; transient failures
+// propagate so Pub/Sub retries.
+async function processMessage({ gmail, store, config, logger }, id) {
   try {
     const raw = await gmail.getMessage(id);
-    if (!isApprovedPurchase(extractHeaders(raw))) {
-      logger.info({ message: 'Message ignored: not an approved purchase', id });
+    if (!isPaywayNotice(extractHeaders(raw))) {
+      logger.info({ message: 'Message ignored: not a Payway notice', id });
       return false;
     }
     const message = extractMessage(raw);
-    const expense = parsePurchaseApproved(message.html);
+    const movement = parsePayway(message.html);
+    const movementKey = movementId(movement);
+
+    if (config.ingestFrom && movement.purchaseDate < config.ingestFrom) {
+      logger.info({
+        message: `Notice ignored: purchase date ${movement.purchaseDate} is before INGEST_FROM ${config.ingestFrom}`,
+        id,
+        movementId: movementKey,
+      });
+      return false;
+    }
+
+    if (movement.kind === 'reversal') {
+      const outcome = await store.applyReversal(movementKey, movement);
+      if (outcome === 'not-found') {
+        logger.warn({
+          severity: 'WARNING',
+          message: `Reversal without a matching purchase (${movement.merchant}, ${movement.amount} ${movement.currency}, ${movement.purchaseDate})`,
+          id: movementKey,
+        });
+      } else {
+        logger.info({ message: `Reversal ${outcome}`, id: movementKey });
+      }
+      return false;
+    }
+
     // A merchant the household already categorized gets that category; a new one stays uncategorized.
-    const categoryId = await store.getMerchantCategory(merchantKey(expense.merchant));
-    return await store.savePurchase(id, { ...expense, receivedAt: message.receivedAt }, categoryId ?? null);
+    const categoryId = (await store.getMerchantCategory(merchantKey(movement.merchant))) ?? null;
+    // A rejected movement never creates a plan, whatever the installments it mentions.
+    if (movement.status === 'approved' && movement.installments > 1) {
+      return await store.savePlan(movementKey, movement, message.receivedAt, categoryId);
+    }
+    const { kind, installments, ...purchase } = movement;
+    return await store.savePurchase(movementKey, { ...purchase, receivedAt: message.receivedAt }, categoryId);
   } catch (e) {
     if (e.code === 404 || e.status === 404) {
       logger.info({ message: 'Message no longer exists (deleted), skipping', id });
@@ -97,4 +131,6 @@ export async function renewWatch(deps) {
   const { historyId } = await deps.gmail.startWatch();
   if ((await deps.store.getHistoryId()) === null) await deps.store.setHistoryId(historyId);
   await reconcile(deps);
+  // Installments whose date has come since the last run (the daily scheduler calls this).
+  await deps.store.createDueInstallments(todayInBuenosAires(), deps.logger);
 }

@@ -2,6 +2,9 @@ project_id         = "my-expenses-project"
 gmail_user         = "user@example.com"
 alert_email        = "user@example.com"
 billing_account_id = "XXXXXX-XXXXXX-XXXXXX"
+gmail_label_name   = "Gastos Visa"
+# Payway notices with an earlier purchase date are ignored (YYYY-MM-DD; empty = no limit):
+# ingest_from      = "2026-12-01"
 # Second pass (after creating the Gmail label, running scripts/authorize.js and scripts/get-label-id.js):
 # deploy_functions = true
 # gmail_label_id   = "Label_123"

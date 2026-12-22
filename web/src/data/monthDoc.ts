@@ -5,6 +5,7 @@ import type { Card } from '../cards/types'
 import type { Category } from '../categories/types'
 import type { FixedData, FixedType } from '../fixed/fixedApi'
 import type { Caps } from '../home/capsApi'
+import type { Plan } from '../installments/types'
 import type { Expense } from '../lib/expense'
 import type { MerchantEntry } from '../merchants/merchantsApi'
 import type { Entry, EntryKind } from '../money/entries'
@@ -28,6 +29,14 @@ function toShare(value: unknown): Share | null {
   return typeof share?.personId === 'string' && typeof share.percent === 'number' ? { personId: share.personId, percent: share.percent } : null
 }
 
+function toInstallment(value: unknown): Expense['installment'] {
+  const i = value as Partial<NonNullable<Expense['installment']>> | null | undefined
+  return typeof i?.plan === 'string' && typeof i.number === 'number' && typeof i.of === 'number' ? { plan: i.plan, number: i.number, of: i.of } : null
+}
+
+// The `installment` key only when there is one, so plain purchases keep their shape.
+export const withInstallment = (installment: Expense['installment']) => (installment ? { installment } : {})
+
 function toEntry(id: string, d: Raw): Entry {
   return { id, amount: d.amount as number, currency: d.currency as Entry['currency'], date: d.date as string, ...(d.owner ? { owner: d.owner as string } : {}) }
 }
@@ -47,6 +56,7 @@ export function toMonthData(id: MonthId, raw: Raw): MonthData {
       cardType: p.cardType as Expense['cardType'],
       cardHolder: p.cardHolder as string,
       status: p.status as Expense['status'],
+      installment: toInstallment(p.installment),
       categoryId: (edits[purchaseId]?.category as string | undefined) ?? null,
       share: toShare(edits[purchaseId]?.share),
     }),
@@ -64,7 +74,37 @@ export function toMonthData(id: MonthId, raw: Raw): MonthData {
   }
 }
 
-type RawConfig = { cards?: Raw | null; categories?: Raw | null; fixedTypes?: Raw | null; merchants?: Raw | null; people?: Raw | null; months?: Raw | null }
+type RawConfig = {
+  cards?: Raw | null
+  categories?: Raw | null
+  fixedTypes?: Raw | null
+  merchants?: Raw | null
+  people?: Raw | null
+  months?: Raw | null
+  installments?: Raw | null
+}
+
+/** The plans of `config/installments`, with the category and share of their `edits`. */
+function toPlans(raw: Raw | null | undefined): Plan[] {
+  const edits = mapOf(raw?.edits)
+  return byKey(mapOf(raw?.plans)).map(
+    ([id, d]): Plan => ({
+      id,
+      merchant: d.merchant as string,
+      total: d.total as number,
+      currency: d.currency as string,
+      count: d.count as number,
+      cardLast4: d.cardLast4 as string,
+      cardType: d.cardType as Plan['cardType'],
+      cardHolder: d.cardHolder as string,
+      firstDate: d.firstDate as string,
+      created: d.created as number,
+      status: d.status as Plan['status'],
+      categoryId: (edits[id]?.category as string | undefined) ?? null,
+      share: toShare(edits[id]?.share),
+    }),
+  )
+}
 
 export function toAppConfig(raw: RawConfig): AppConfig {
   const cards = raw.cards ?? {}
@@ -102,7 +142,7 @@ export function toAppConfig(raw: RawConfig): AppConfig {
     .map(([id, d]): Person => ({ id, name: (d.name as string | undefined) ?? '' }))
     .sort(byName)
   const months = [...((raw.months?.list as MonthId[] | undefined) ?? [])].sort()
-  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, people, months }
+  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, people, months, plans: toPlans(raw.installments) }
 }
 
 /** The `meta/uncategorized` document, newest purchase first. */
@@ -119,6 +159,7 @@ export function toUncategorized(raw: Raw | null | undefined): UncategorizedItem[
         cardLast4: d.cardLast4 as string,
         cardType: d.cardType as UncategorizedItem['cardType'],
         cardHolder: d.cardHolder as string,
+        ...withInstallment(toInstallment(d.installment)),
       }),
     )
     .sort(newestFirst)
@@ -139,6 +180,7 @@ export function expenseToUncategorized(e: Expense): UncategorizedItem {
     cardLast4: e.cardLast4,
     cardType: e.cardType,
     cardHolder: e.cardHolder,
+    ...withInstallment(e.installment),
   }
 }
 

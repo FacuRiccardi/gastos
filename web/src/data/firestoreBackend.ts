@@ -16,7 +16,7 @@ import type { CardsApi } from '../cards/cardsApi'
 import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Backend, PurchaseRef } from './backend'
-import { toAppConfig, toMonthData, toUncategorized } from './monthDoc'
+import { toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { MonthId, UncategorizedItem } from './types'
 
@@ -50,8 +50,8 @@ function applied(base: Patch, patch: Patch): Patch {
 const emptyMonth = { purchases: {}, edits: {}, incomes: {}, savings: {}, fixed: {} }
 
 function uncategorizedDoc(item: UncategorizedItem): Raw {
-  const { month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder } = item
-  return { month, merchant, amount, currency, purchaseDate: Timestamp.fromDate(purchaseDate), cardLast4, cardType, cardHolder }
+  const { month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder, installment } = item
+  return { month, merchant, amount, currency, purchaseDate: Timestamp.fromDate(purchaseDate), cardLast4, cardType, cardHolder, ...withInstallment(installment) }
 }
 
 export function createFirestoreBackend(db: Firestore): Backend {
@@ -122,8 +122,8 @@ export function createFirestoreBackend(db: Firestore): Backend {
 
   return {
     async readConfig() {
-      const [cardsSnap, categories, fixedTypes, merchants, people, months] = await Promise.all(
-        ['cards', 'categories', 'fixedTypes', 'merchants', 'people', 'months'].map((name) => getDoc(configRef(name))),
+      const [cardsSnap, categories, fixedTypes, merchants, people, months, installments] = await Promise.all(
+        ['cards', 'categories', 'fixedTypes', 'merchants', 'people', 'months', 'installments'].map((name) => getDoc(configRef(name))),
       )
       return toAppConfig({
         cards: cardsSnap.data() ?? null,
@@ -132,6 +132,7 @@ export function createFirestoreBackend(db: Firestore): Backend {
         merchants: merchants.data() ?? null,
         people: people.data() ?? null,
         months: months.data() ?? null,
+        installments: installments.data() ?? null,
       })
     },
     async readMonth(id) {
@@ -192,6 +193,34 @@ export function createFirestoreBackend(db: Firestore): Backend {
       if (refs.length > 0) {
         const items = Object.fromEntries(refs.map((r) => [r.id, DELETE]))
         batch.set(uncategorizedRef, toFirestore({ items }), { merge: true })
+      }
+      await batch.commit()
+    },
+    async setPlanEdit(planId, edit, refs, options = {}) {
+      const batch = writeBatch(db)
+      const fields: [string, unknown][] = []
+      if ('category' in edit) fields.push(['category', edit.category ?? null])
+      if ('share' in edit) fields.push(['share', edit.share ?? null])
+      const planEdit = Object.fromEntries(fields.map(([name, value]) => [name, value ?? DELETE]))
+      batch.set(configRef('installments'), toFirestore({ edits: { [planId]: planEdit } }), { merge: true })
+
+      const category = edit.category ?? null
+      const extraRefs = category ? (options.extraRefs ?? []) : []
+      const byMonth = new Map<MonthId, [FieldPath, unknown][]>()
+      const add = (ref: PurchaseRef, name: string, value: unknown) =>
+        byMonth.set(ref.month, [...(byMonth.get(ref.month) ?? []), [new FieldPath('edits', ref.id, name), value ?? deleteField()]])
+      for (const ref of refs) for (const [name, value] of fields) add(ref, name, value)
+      for (const ref of extraRefs) add(ref, 'category', category)
+      for (const [month, [[field, value], ...rest]] of byMonth) batch.update(monthRef(month), field, value, ...rest.flat())
+
+      if (category) {
+        const key = options.rememberMerchant ? merchantKey(options.rememberMerchant) : ''
+        if (key) batch.set(configRef('merchants'), { items: { [key]: { merchant: options.rememberMerchant, categoryId: category } } }, { merge: true })
+        const ids = [...refs, ...extraRefs].map((r) => r.id)
+        if (ids.length > 0) batch.set(uncategorizedRef, toFirestore({ items: Object.fromEntries(ids.map((id) => [id, DELETE])) }), { merge: true })
+      } else if ('category' in edit && options.listAsUncategorized?.length) {
+        const items = Object.fromEntries(options.listAsUncategorized.map((i) => [i.id, uncategorizedDoc(i)]))
+        batch.set(uncategorizedRef, { items }, { merge: true })
       }
       await batch.commit()
     },

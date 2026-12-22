@@ -1,4 +1,4 @@
-import { ParseError } from './parser.js';
+import { ParseError } from './errors.js';
 
 function findHtml(part) {
   if (part.mimeType === 'text/html' && part.body?.data) return part.body.data;

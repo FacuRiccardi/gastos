@@ -195,6 +195,13 @@ describe('buildAccountViews', () => {
     expect(c.totals).toEqual({ ARS: 100 })
   })
 
+  it('reversed purchases are listed and counted but not added to totals', () => {
+    const [view] = buildAccountViews([at('2026-11-10', 100), at('2026-11-11', 40, { status: 'reversed' })], baseData())
+    const c = tab(view, 'period:2026-11-15')!.cards[0]
+    expect(c.count).toBe(2)
+    expect(c.totals).toEqual({ ARS: 100 })
+  })
+
   it('totals are kept per currency and rounded to cents', () => {
     const [view] = buildAccountViews(
       [at('2026-11-10', 0.1), at('2026-11-10', 0.2), at('2026-11-10', 5, { currency: 'USD' })],

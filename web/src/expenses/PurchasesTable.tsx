@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMoney } from '@/lib/format'
 import type { Expense } from '@/lib/expense'
+import { counts } from '@/lib/status'
 import { ShareButton } from '@/shared/ShareButton'
 import type { Sharing } from '@/shared/types'
 import { strings } from '@/strings'
@@ -19,7 +20,7 @@ type RowProps = {
   sharing?: Sharing
 }
 
-// Date / merchant / amount rows. A rejected purchase is greyed and badged.
+// Date / merchant / amount rows. A purchase that does not count (rejected or reversed) is greyed and badged.
 export function PurchasesTable({ expenses, categories, onCategoryChange, cardOf, sharing }: RowProps & { expenses: Expense[] }) {
   return (
     <Table className="max-sm:block">
@@ -44,10 +45,11 @@ export function PurchasesTable({ expenses, categories, onCategoryChange, cardOf,
 // Memoized so a long list only renders the rows that are new or changed (keep the props stable).
 const PurchaseRow = memo(function PurchaseRow({ expense, categories, onCategoryChange, cardOf, sharing }: RowProps & { expense: Expense }) {
   const rejected = expense.status === 'rejected'
-  const sharable = sharing && !rejected
+  const reversed = expense.status === 'reversed'
+  const sharable = sharing && counts(expense)
   return (
     <TableRow
-      className={`max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:py-1 ${rejected ? 'text-muted-foreground' : ''}`}
+      className={`max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:py-1 ${!counts(expense) ? 'text-muted-foreground' : ''}`}
     >
       <TableCell className="max-sm:col-start-1 max-sm:row-start-2 max-sm:py-1 max-sm:text-xs max-sm:text-muted-foreground">
         {formatDate(expense.purchaseDate)}
@@ -58,7 +60,9 @@ const PurchaseRow = memo(function PurchaseRow({ expense, categories, onCategoryC
         {/* The name and its tags share a line; they wrap only when the screen is too narrow. */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{expense.merchant}</span>
+          {expense.installment && <Badge variant="secondary">{strings.gastos.installmentBadge(expense.installment.number, expense.installment.of)}</Badge>}
           {rejected && <Badge variant="destructive">{strings.expenses.rejected}</Badge>}
+          {reversed && <Badge variant="destructive">{strings.gastos.reversed}</Badge>}
           {categories && (
             <CategoryPicker
               categories={categories}

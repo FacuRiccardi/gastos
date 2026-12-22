@@ -3,6 +3,7 @@ import { cardKey, type Account, type Card } from '@/cards/types'
 import { addMonths } from '@/fixed/fixedApi'
 import { addDays, buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
+import { counts } from '@/lib/status'
 
 // Statement periods of an account. Closing dates are `YYYY-MM-DD` strings; a period is
 // (previous closing, closing]: the closing day belongs to the period that ends on it. The month of a period is
@@ -120,7 +121,7 @@ export function buildAccountViews(expenses: Expense[], data: CardsData): Account
             (a, b) => b.purchaseDate.getTime() - a.purchaseDate.getTime(),
           )
           const totals: MoneyTotals = {}
-          for (const e of list) if (e.status !== 'rejected') addMoney(totals, e.currency, e.amount)
+          for (const e of list) if (counts(e)) addMoney(totals, e.currency, e.amount)
           return { card, expenses: list, count: list.length, totals }
         })
         const totals: MoneyTotals = {}

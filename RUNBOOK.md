@@ -40,7 +40,7 @@ gcloud --version
    terraform apply
    ```
    Firestore is created in `us-central1` and **that location cannot be changed**. If you want another one, adjust `firestore_location` before this step.
-6. **Label and filter in Gmail.** In Gmail: search for `from:avisos-bbva-ar@bbva.com subject:"Compra aprobada"` (the bank's email subject, "Purchase approved") → *Create filter* → *Apply the label* `Gastos BBVA` (create it). Checking "Skip the Inbox" (archive) is optional: the service watches the label, not the Inbox, so archived emails are still processed.
+6. **Label and filter in Gmail.** In Gmail: search for `from:alertas@infomistarjetas.com subject:"Novedades de tus transacciones"` (the Visa notices sent by Payway; the subject means "News about your transactions") → *Create filter* → *Apply the label* `Gastos Visa` (create it). Checking "Skip the Inbox" (archive) is optional: the service watches the label, not the Inbox, so archived emails are still processed. If you are switching from the old BBVA notices, do not follow this step on its own: use "Switching to Visa notices" below.
 7. **Authorize and load the secret.**
    From the project root (not from `terraform/`), in PowerShell:
    ```powershell
@@ -55,8 +55,8 @@ gcloud --version
    ```powershell
    node scripts/get-label-id.js
    ```
-   (Optional argument if the label has another name: `node scripts/get-label-id.js "Other name"`.) It prints the ID and the exact line to paste into `terraform.tfvars`.
-8. **Terraform, second pass** (deploys Functions, push subscription and Scheduler). In `terraform.tfvars` add `deploy_functions = true` and `gmail_label_id = "<the id printed in step 7>"`, and run `terraform apply`.
+   (The label defaults to `Gastos Visa`; optional argument if it has another name: `node scripts/get-label-id.js "Other name"`.) It prints the ID and the exact line to paste into `terraform.tfvars`.
+8. **Terraform, second pass** (deploys Functions, push subscription and Scheduler). In `terraform.tfvars` add `deploy_functions = true` and `gmail_label_id = "<the id printed in step 7>"` (`gmail_label_name` defaults to `Gastos Visa`; `ingest_from` is explained in "Switching to Visa notices"), and run `terraform apply`.
 9. **Activate the watch** (only once; afterwards Scheduler renews it daily):
    ```
    gcloud scheduler jobs run renew-watch-daily --location=us-central1
@@ -64,22 +64,63 @@ gcloud --version
 
 ## End-to-end verification
 
-1. Wait for a real purchase (or forward yourself a "Compra aprobada" email that matches the filter). In the Firestore console the `purchases` map of the document `months/<YYYY-MM>` must get a new entry with `merchant`, `amount`, `currency`, `cardLast4`, `purchaseDate` and `receivedAt` within a few seconds.
-2. **Idempotency:** in Pub/Sub, publish again to the `gmail-notifications` topic a message `{"emailAddress":"user@example.com","historyId":"<a number greater than the one stored in state/sync>"}`. There must still be only one entry per email in `purchases`.
+1. Wait for a real purchase (or forward yourself a Payway notice that matches the filter). In the Firestore console the `purchases` map of the document `months/<YYYY-MM>` must get a new entry with `merchant`, `amount`, `currency`, `cardLast4`, `purchaseDate`, `purchaseTime` and `receivedAt` within a few seconds. A purchase "en N cuotas" also creates its plan in `config/installments` and its first installment (`<planId>_1`, with an `installment` field).
+2. **Idempotency:** in Pub/Sub, publish again to the `gmail-notifications` topic a message `{"emailAddress":"user@example.com","historyId":"<a number greater than the one stored in state/sync>"}`. There must still be only one entry per purchase in `purchases`. (The purchase ID is a hash of the notice's content, so the two notices Payway sends for the same purchase, one to each cardholder, also give one entry.)
 3. **Alerts:** to test the failure email, invoke `process-notification` with an invalid body (this generates an `ERROR` log) and confirm that the Cloud Monitoring email arrives.
 4. **Renewal:** in Cloud Scheduler, run the job and check in the `renew-watch` logs that it finished without errors.
 
 ## Loading older emails (backfill)
 
 The service only loads new emails and, once a day, the last 3 days. To load older ones:
-1. Make sure those emails have the Gmail label (search `from:avisos-bbva-ar@bbva.com subject:"Compra aprobada"`, select all, including "Select all conversations", and apply the label). Applying the label also triggers push notifications, so deploy the latest code first.
+1. Make sure those emails have the Gmail label (search `from:alertas@infomistarjetas.com subject:"Novedades de tus transacciones"`, select all, including "Select all conversations", and apply the label). Applying the label also triggers push notifications, so deploy the latest code first. If `ingest_from` is set, notices with an earlier purchase date are ignored (INFO log).
 2. From the project root, in PowerShell (use a number of days that covers the oldest email):
    ```powershell
    $env:GCP_PROJECT_ID = '<project-id>'
    $env:GMAIL_USER = '<your-gmail-address>'
+   $env:INGEST_FROM = '<cutover day>'
    node scripts/reprocess.js --days 35
    ```
-   Existing purchases are never overwritten.
+   `reprocess.js` uses the `Gastos Visa` label (pass another name as the last argument). `INGEST_FROM` is required and should be the same cutover day as `ingest_from` in Terraform, so notices of purchases BBVA already loaded are skipped; the script refuses to run without it. Only if you really want every notice of the window, whatever its date, pass `--no-ingest-from` instead. Existing purchases are never overwritten, and the installments of a plan that already exist are not created twice.
+
+## Switching to Visa notices
+
+One-time change of the source: purchases used to come from the BBVA emails and now come from the Visa notices that Payway sends (`alertas@infomistarjetas.com`), which also say when a purchase is in installments. `INGEST_FROM` exists so that notices dated before the cutover day, whose purchases already came in through BBVA, are ignored instead of being loaded a second time (for example if `reprocess.js` runs with a big window). Pick the **cutover day** (`YYYY-MM-DD`, usually today) and do this in order, from the project root in PowerShell:
+
+1. **Gmail filter.** Search `from:alertas@infomistarjetas.com subject:"Novedades de tus transacciones"` → *Create filter* → *Apply the label* `Gastos Visa` and also *Apply filter to matching conversations* (step 5 needs the older notices labelled). The service still watches `Gastos BBVA`, so this changes nothing yet.
+2. **Label ID.**
+   ```powershell
+   $env:GCP_PROJECT_ID = '<project-id>'
+   node scripts/get-label-id.js "Gastos Visa"
+   ```
+3. **Deploy the new code watching the new label.** In `terraform/terraform.tfvars` set `gmail_label_id` to the ID of step 2, `gmail_label_name = "Gastos Visa"` and `ingest_from = "<cutover day>"`, then:
+   ```powershell
+   cd terraform
+   terraform plan
+   terraform apply
+   cd ..
+   ```
+4. **Point the watch at the new label** (run the Scheduler job once; it renews the watch with the new label ID and creates any due installment):
+   ```powershell
+   gcloud scheduler jobs run renew-watch-daily --location=us-central1
+   ```
+   Check in the `renew-watch` logs that it finished without errors.
+5. **Convert the installment purchases BBVA already loaded** at their full amount into plans. The script reads the labelled notices dated before the cutover day that say "en N cuotas" and pairs each with the BBVA purchase of the same card, day and total. First a dry run (it writes nothing):
+   ```powershell
+   $env:GMAIL_USER = '<your-gmail-address>'
+   $env:INGEST_FROM = '<cutover day>'
+   node scripts/convert-installments.js
+   ```
+   Review the two tables: "Conversions" is what it would do, "To review by hand" lists the notices with no BBVA purchase or more than one candidate (they are not touched). `--days <N>` (default 120) is how far back it reads the notices. If the list is right, repeat with `--apply`:
+   ```powershell
+   node scripts/convert-installments.js --apply
+   ```
+   It deletes the BBVA purchase, creates the plan, creates the installments whose date has arrived and moves the category and share to the plan. It is safe to run again: a plan that already exists is not converted twice. For an older plan with no notice, convert it by hand with the BBVA purchase's month and ID (from the Firestore console) and its number of installments: `node scripts/convert-installments.js --manual 2026-10/<purchaseId>:<N> --apply` (the option can be repeated).
+6. **Check the cutover day's purchases by hand.** In *Gastos* (or `months/<YYYY-MM>` in the Firestore console) look at that day: a purchase made before the switch can be there twice, once from BBVA and once from the Payway notice (the cutover day is included in `ingest_from`). Keep the Payway one: remove the BBVA entry from the `purchases` map of its month document (and from `meta/uncategorized` if it is listed there). The web app cannot delete purchases.
+
+   For the next 30 days, a Payway reversal of a purchase that BBVA loaded will not find it (the merchant text of the two sources differs), so it is not applied and `process-notification` logs a `WARNING` ("Reversal without a matching purchase", with merchant, amount and date). Check those warnings in the logs and mark each such purchase by hand: in its month document set the purchase's `status` to `reversed`, and remove it from `meta/uncategorized` if it is listed there.
+7. **Remove the BBVA filter** in Gmail (*Settings → Filters and Blocked Addresses*). The `Gastos BBVA` label can stay or be deleted; the service no longer watches it.
+
+To go back before step 5, set `gmail_label_id` and `gmail_label_name` to the BBVA label's values, clear `ingest_from` and run `terraform apply` from the commit before this change.
 
 ## Web app (read-only tables)
 
@@ -159,8 +200,8 @@ If a deploy fails with a permission error, the message names the missing permiss
 
 The app stores everything in a few documents instead of one collection per kind of data (the web only does one-off reads, no listeners):
 
-- `months/{YYYY-MM}`: one document per calendar month (Buenos Aires time) of the purchase date. Maps: `purchases` (the bank data; written **only** by the ingestion service), `edits` (category/note per purchase, written by the web), `incomes`, `savings`, `fixed` (amount per fixed-expense type), plus `rate` / `cap` (exchange rate and spending cap of the month) with their `rateInherited` / `capInherited` flags.
-- `config/cards` (`accounts`, `cards`, `cycles` and `seenCards`; `seenCards` is written only by ingestion), `config/categories` (categories are archived, never deleted), `config/fixedTypes`, `config/merchants` (the merchant dictionary) and `config/months` (the list of existing months).
+- `months/{YYYY-MM}`: one document per calendar month (Buenos Aires time) of the purchase date. Maps: `purchases` (the bank data; written **only** by the ingestion service), `edits` (category/note per purchase, written by the web), `incomes`, `savings`, `fixed` (amount per fixed-expense type), plus `rate` / `cap` (exchange rate and spending cap of the month) with their `rateInherited` / `capInherited` flags. A purchase has `status` `approved`, `rejected` or `reversed` (only `approved` counts), an optional `purchaseTime` (`HH:MM`) and, when it is an installment, `installment: { plan, number, of }`; a reversed one also has `reversedBy`.
+- `config/cards` (`accounts`, `cards`, `cycles` and `seenCards`; `seenCards` is written only by ingestion), `config/installments` (`plans`, the installment plans, written **only** by ingestion; `edits`, the category and share of each plan, written by the web), `config/categories` (categories are archived, never deleted), `config/fixedTypes`, `config/merchants` (the merchant dictionary) and `config/months` (the list of existing months).
 - `meta/uncategorized`: the purchases still waiting for a category.
 - `state/sync`: the ingestion cursor (not readable from the web).
 
@@ -375,6 +416,8 @@ Todo desde la raíz del repo, en PowerShell.
 
 ## If something fails
 
-- No new purchases in Firestore but no alerts: check that the `watch` is active (run the Scheduler job) and that the `Gastos BBVA` label is being applied to the emails.
+- No new purchases in Firestore but no alerts: check that the `watch` is active (run the Scheduler job), that the `Gastos Visa` label is being applied to the emails and that `ingest_from` is not later than their purchase dates (ignored notices are logged at INFO).
+- A reversal that finds no purchase is logged as `WARNING` and stores nothing: check that the purchase was loaded (same card, merchant and amount, within 30 days before the reversal).
+- An installment did not appear on its day: the daily `renew-watch` job creates the due ones; run the Scheduler job and it creates every installment whose date has arrived.
 - `invalid_grant` in the logs: the refresh token was revoked or expired; repeat step 7 and check that the app is "In production".
 - Pub/Sub stops retrying after 24 h; the daily reconciliation recovers the last 3 days.

@@ -4,6 +4,7 @@ import { ScreenError } from '@/components/ScreenError'
 import { useConfig, useMonths } from '@/data/DataProvider'
 import { capsOf, expensesOf, ratesOf } from '@/data/monthDoc'
 import { groupMonths, offeredMonths } from '@/data/monthsFor'
+import { UpcomingMonths } from '@/installments/UpcomingMonths'
 import { buenosAiresDay } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import { useSharing } from '@/shared/useSharing'
@@ -44,6 +45,7 @@ export function ExpensesTab({ onCategoryChange }: { onCategoryChange: (expense: 
         sharing={sharing}
       />
       <PurchaseHistory onCategoryChange={onCategoryChange} />
+      <UpcomingMonths />
     </div>
   )
 }

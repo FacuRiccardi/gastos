@@ -4,7 +4,7 @@ import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Entry } from '../money/entries'
 import type { Backend } from './backend'
-import { toAppConfig, toMonthData, toUncategorized } from './monthDoc'
+import { toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { AppConfig, MonthData, MonthId, UncategorizedItem } from './types'
 
@@ -36,7 +36,7 @@ function mergeInto(target: Patch, patch: Patch) {
 
 const entryDoc = ({ amount, currency, date, owner }: Omit<Entry, 'id'>) => ({ amount, currency, date, ...(owner ? { owner } : {}) })
 
-const uncategorizedDoc = ({ month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder }: UncategorizedItem) => ({
+const uncategorizedDoc = ({ month, merchant, amount, currency, purchaseDate, cardLast4, cardType, cardHolder, installment }: UncategorizedItem) => ({
   month,
   merchant,
   amount,
@@ -45,6 +45,7 @@ const uncategorizedDoc = ({ month, merchant, amount, currency, purchaseDate, car
   cardLast4,
   cardType,
   cardHolder,
+  ...withInstallment(installment),
 })
 
 function monthDoc(m: MonthData): Patch {
@@ -62,6 +63,7 @@ function monthDoc(m: MonthData): Patch {
           cardType: e.cardType,
           cardHolder: e.cardHolder,
           status: e.status,
+          ...(e.installment ? { installment: { ...e.installment } } : {}),
         },
       ]),
     ),
@@ -94,6 +96,19 @@ function configDocs(config: Partial<AppConfig>, months: MonthData[]): Record<str
     'config/merchants': { items: Object.fromEntries((config.merchants ?? []).map(({ key, ...m }) => [key, m])) },
     'config/people': { items: Object.fromEntries((config.people ?? []).map(({ id, ...p }) => [id, p])) },
     'config/months': { list: [...(config.months ?? months.map((m) => m.id))] },
+    // Like production before the first plan: config/installments exists only once there is a plan.
+    ...(config.plans
+      ? {
+          'config/installments': {
+            plans: Object.fromEntries(config.plans.map(({ id, categoryId: _c, share: _s, ...p }) => [id, { ...p }])),
+            edits: Object.fromEntries(
+              config.plans
+                .filter((p) => p.categoryId || p.share)
+                .map((p) => [p.id, { ...(p.categoryId ? { category: p.categoryId } : {}), ...(p.share ? { share: { ...p.share } } : {}) }]),
+            ),
+          },
+        }
+      : {}),
   }
 }
 
@@ -166,7 +181,7 @@ export function createFakeBackend(
   return {
     reads,
     async readConfig() {
-      reads.push('config', 'config', 'config', 'config', 'config', 'config')
+      reads.push('config', 'config', 'config', 'config', 'config', 'config', 'config')
       return toAppConfig({
         cards: docs.get('config/cards') ?? null,
         categories: docs.get('config/categories') ?? null,
@@ -174,6 +189,7 @@ export function createFakeBackend(
         merchants: docs.get('config/merchants') ?? null,
         people: docs.get('config/people') ?? null,
         months: docs.get('config/months') ?? null,
+        installments: docs.get('config/installments') ?? null,
       })
     },
     async readMonth(id) {
@@ -221,6 +237,24 @@ export function createFakeBackend(
       if (key) merge('config/merchants', { items: { [key]: { merchant, categoryId } } })
       for (const ref of refs) update(`months/${ref.month}`, { edits: { [ref.id]: { category: categoryId } } })
       merge('meta/uncategorized', { items: Object.fromEntries(refs.map((r) => [r.id, DELETE])) })
+    },
+    async setPlanEdit(planId, edit, refs, options = {}) {
+      const category = edit.category ?? null
+      const extraRefs = category ? (options.extraRefs ?? []) : []
+      for (const ref of [...refs, ...extraRefs]) if (!docs.has(`months/${ref.month}`)) throw new Error(`No document to update: months/${ref.month}`)
+      const fields: Patch = {}
+      if ('category' in edit) fields.category = category ?? DELETE
+      if ('share' in edit) fields.share = edit.share ? { ...edit.share } : DELETE
+      merge('config/installments', { edits: { [planId]: fields } })
+      for (const ref of refs) update(`months/${ref.month}`, { edits: { [ref.id]: { ...fields } } })
+      for (const ref of extraRefs) update(`months/${ref.month}`, { edits: { [ref.id]: { category } } })
+      if (category) {
+        const key = options.rememberMerchant ? merchantKey(options.rememberMerchant) : ''
+        if (key) merge('config/merchants', { items: { [key]: { merchant: options.rememberMerchant, categoryId: category } } })
+        merge('meta/uncategorized', { items: Object.fromEntries([...refs, ...extraRefs].map((r) => [r.id, DELETE])) })
+      } else if ('category' in edit && options.listAsUncategorized?.length) {
+        merge('meta/uncategorized', { items: Object.fromEntries(options.listAsUncategorized.map((i) => [i.id, uncategorizedDoc(i)])) })
+      }
     },
     async addFixedType(name) {
       const id = crypto.randomUUID()

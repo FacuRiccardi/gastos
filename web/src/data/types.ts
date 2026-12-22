@@ -1,6 +1,7 @@
 import type { CardsData } from '../cards/cardsApi'
 import type { Category } from '../categories/types'
 import type { FixedType } from '../fixed/fixedApi'
+import type { Plan } from '../installments/types'
 import type { Expense } from '../lib/expense'
 import type { MerchantEntry } from '../merchants/merchantsApi'
 import type { Entry } from '../money/entries'
@@ -30,6 +31,8 @@ export type AppConfig = {
   merchants: MerchantEntry[]
   people: Person[]
   months: MonthId[]
+  // Installment plans of config/installments, by id.
+  plans: Plan[]
 }
 
 export type UncategorizedItem = {
@@ -42,4 +45,6 @@ export type UncategorizedItem = {
   cardLast4: string
   cardType: 'credit' | 'debit'
   cardHolder: string
+  // Set when the purchase is an installment (cuota): categorizing it goes through its plan.
+  installment?: { plan: string; number: number; of: number } | null
 }
