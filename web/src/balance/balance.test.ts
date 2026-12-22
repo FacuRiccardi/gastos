@@ -51,6 +51,7 @@ function run(over: Args = {}, list: Expense[] = [], cyc: CardsData['cycles'] = [
     rateInherited: false,
     views: buildAccountViews(list, data),
     cycles: cyc,
+    statementTaxes: {},
     ...over,
   })
 }
@@ -254,5 +255,54 @@ describe('buildBalance savings', () => {
 
   it('savings do not change the balance', () => {
     expect(run({ savings }).balance).toBe(0)
+  })
+})
+
+describe('statement taxes', () => {
+  const two: CardsData['cycles'] = [
+    { accountId: 'a1', closingDate: '2026-09-28', dueDate: '2026-10-08', month: '2026-09' },
+    { accountId: 'a1', closingDate: '2026-10-28', dueDate: '2026-11-08', month: '2026-10' },
+  ]
+  const key = 'a1_2026-10-28'
+  const line = (id: string, kind: 'tax' | 'refund', amount: number) => ({ id, kind, amount })
+  const withTaxes = (lines: ReturnType<typeof line>[], cyc = two, list: Expense[] = [expense({ amount: 1000 })]) =>
+    run({ statementTaxes: { [key]: { lines, none: false } } }, list, cyc)
+
+  it('adds the net of the statement due in the month to the cards total', () => {
+    const b = withTaxes([line('l1', 'tax', 12000), line('l2', 'tax', 8300), line('l3', 'refund', 3000)])
+    expect(b.taxes).toEqual([{ account: accounts[0], amount: 17300 }])
+    expect(b.taxesTotal).toBe(17300)
+    expect(b.cardsTotal).toBe(18300)
+  })
+
+  it('a statement with only refunds lowers the total', () => {
+    const b = withTaxes([line('l1', 'refund', 3000)])
+    expect(b.taxes).toEqual([{ account: accounts[0], amount: -3000 }])
+    expect(b.cardsTotal).toBe(-2000)
+  })
+
+  it('lists an account whose lines net to zero', () => {
+    expect(withTaxes([line('l1', 'tax', 500), line('l2', 'refund', 500)]).taxes).toEqual([{ account: accounts[0], amount: 0 }])
+  })
+
+  it('counts the first cycle of an account, which has no period', () => {
+    const first: CardsData['cycles'] = [{ accountId: 'a1', closingDate: '2026-10-28', dueDate: '2026-11-08', month: '2026-10' }]
+    const b = withTaxes([line('l1', 'tax', 700)], first, [])
+    expect(b.cards).toEqual([])
+    expect(b.taxes).toEqual([{ account: accounts[0], amount: 700 }])
+    expect(b.cardsTotal).toBe(700)
+  })
+
+  it('leaves out statements due in another month, lines without a cycle and accounts without lines', () => {
+    expect(run({ month: '2026-12', statementTaxes: { [key]: { lines: [line('l1', 'tax', 1)], none: false } } }, [], two).taxes).toEqual([])
+    expect(run({ statementTaxes: { 'a1_2026-10-30': { lines: [line('l1', 'tax', 1)], none: false } } }, [], two).taxesTotal).toBe(0)
+    expect(run({ statementTaxes: { [key]: { lines: [], none: true } } }, [], two).taxes).toEqual([])
+  })
+
+  it('does not share the taxes', () => {
+    const shared = expense({ amount: 1000, share: { personId: 'p', percent: 50 } })
+    const b = withTaxes([line('l1', 'tax', 400)], two, [shared])
+    expect(b.cardsShared).toBe(500)
+    expect(b.cardsTotal).toBe(900)
   })
 })

@@ -14,6 +14,8 @@ import { formatMoney } from '@/lib/format'
 import { useIsPhone } from '@/lib/useMediaQuery'
 import { OWNERS, type Entry, type Owner } from '@/money/entries'
 import { strings } from '@/strings'
+import { cycleKey } from '@/cards/types'
+import type { StatementTaxesMap } from '@/statementTaxes/types'
 
 const s = strings.history
 // The balance is the only coloured number. Its colour depends on how much of the month's income it is:
@@ -62,6 +64,7 @@ export function HistoryScreen({
   savings,
   rates,
   inheritedRates,
+  statementTaxes,
 }: {
   expenses: Expense[]
   cards: CardsData
@@ -70,6 +73,7 @@ export function HistoryScreen({
   savings: Entry[]
   rates: Rates
   inheritedRates: Set<MonthId>
+  statementTaxes: StatementTaxesMap
 }) {
   const views = useMemo(() => buildAccountViews(expenses, cards), [expenses, cards])
   const phone = useIsPhone()
@@ -89,6 +93,8 @@ export function HistoryScreen({
         found.add(dueMonthOf(end, due))
       }
     }
+    // A statement with only taxes (no purchase period, e.g. the first one of an account) still makes its due month a row.
+    for (const c of cards.cycles) if ((statementTaxes[cycleKey(c.accountId, c.closingDate)]?.lines.length ?? 0) > 0) found.add(dueMonthOf(c.closingDate, c.dueDate))
     const months = [...found].filter((m) => m <= current).sort()
     if (months.length === 0) return []
     // Every month from the first one with data up to the current one, newest first.
@@ -97,9 +103,9 @@ export function HistoryScreen({
     return all
       .reverse()
       .map((month) =>
-        buildBalance({ month, incomes, savings, fixed, rates, rateInherited: inheritedRates.has(month), views, cycles: cards.cycles }),
+        buildBalance({ month, incomes, savings, fixed, rates, rateInherited: inheritedRates.has(month), views, cycles: cards.cycles, statementTaxes }),
       )
-  }, [incomes, savings, fixed, rates, inheritedRates, views, cards.cycles])
+  }, [incomes, savings, fixed, rates, inheritedRates, views, cards.cycles, statementTaxes])
 
   return (
     <CollapsibleCard title={s.title} tooltip={`${s.intro} ${s.note}`}>
