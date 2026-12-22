@@ -18,6 +18,7 @@ import type { Backend, PurchaseRef } from './backend'
 import { expenseToUncategorized, newestEntryFirst, newestFirst } from './monthDoc'
 import { monthOfDay } from './months'
 import type { AppConfig, MonthData, MonthId, UncategorizedItem } from './types'
+import type { StatementTaxes, StatementTaxesApi, TaxLine } from '../statementTaxes/types'
 
 export type Load<T> = { status: 'loading' | 'ready' | 'error'; data: T | null; error: string | null }
 export type StoreState = {
@@ -49,6 +50,7 @@ export class DataStore {
   readonly ratesApi: RatesApi
   readonly capsApi: CapsApi
   readonly plansApi: PlansApi
+  readonly statementTaxesApi: StatementTaxesApi
 
   private readonly backend: Backend
   private state: StoreState = { config: pending(), uncategorized: pending(), months: new Map() }
@@ -190,6 +192,28 @@ export class DataStore {
 
     this.plansApi = {
       setEdit: (plan, edit) => this.editPlan(plan, edit, null),
+    }
+
+    const patchTaxes = (cycleId: string, patch: (t: StatementTaxes) => StatementTaxes) =>
+      this.patchConfig((c) => ({
+        ...c,
+        statementTaxes: { ...c.statementTaxes, [cycleId]: patch(c.statementTaxes[cycleId] ?? { lines: [], none: false }) },
+      }))
+    this.statementTaxesApi = {
+      addLine: async (cycleId, line) => {
+        const id = await backend.addTaxLine(cycleId, line)
+        const added: TaxLine = { id, kind: line.kind, amount: line.amount, ...(line.note ? { note: line.note } : {}) }
+        patchTaxes(cycleId, (t) => ({ ...t, lines: [...t.lines, added].sort(byKey((l) => l.id)) }))
+        return id
+      },
+      removeLine: async (cycleId, lineId) => {
+        await backend.removeTaxLine(cycleId, lineId)
+        patchTaxes(cycleId, (t) => ({ ...t, lines: t.lines.filter((l) => l.id !== lineId) }))
+      },
+      setNone: async (cycleId, none) => {
+        await backend.setNoTaxes(cycleId, none)
+        patchTaxes(cycleId, (t) => ({ ...t, none }))
+      },
     }
   }
 

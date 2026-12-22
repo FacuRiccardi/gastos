@@ -1,6 +1,8 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { CardsData } from '@/cards/cardsApi'
+import type { Account } from '@/cards/types'
+import type { StatementTaxesMap } from '@/statementTaxes/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useToast } from '@/components/Toast'
@@ -164,24 +166,46 @@ function FixedExpenses({ b }: { b: Balance }) {
   )
 }
 
+// The accounts with a statement or taxes due in the month, by name (the order of `buildAccountViews`).
+function accountsOf(b: Balance): Account[] {
+  const byId = new Map<string, Account>()
+  for (const { account } of [...b.cards, ...b.taxes]) byId.set(account.id, account)
+  return [...byId.values()].sort((a, c) => a.name.localeCompare(c.name, 'es-AR'))
+}
+
 function Cards({ b }: { b: Balance }) {
   return (
     <Block title={s.cards} subtitle={s.cardsOf(monthLabel(addMonths(b.month, -1)))} tip={b.cardsForeign ? s.cardsForeign : undefined}>
-      {b.cards.length === 0 && <p className="text-muted-foreground">{s.noCards}</p>}
-      {b.cards.map((c) => (
-        <Fragment key={`${c.account.id}|${c.closing}`}>
-          {!(c.amount === 0 && c.usd > 0) && (
-            <Row label={c.account.name} tone="expense">
-              {formatMoney(c.amount, 'ARS')}
-            </Row>
-          )}
-          {c.usd > 0 && (
-            <Row label={c.account.name} tone="expense">
-              {formatMoney(c.usd, 'USD')}
-            </Row>
-          )}
-        </Fragment>
-      ))}
+      {b.cards.length === 0 && b.taxes.length === 0 && <p className="text-muted-foreground">{s.noCards}</p>}
+      {/* Accounts by name (the order of the statements): each one's statements, then its taxes. */}
+      {accountsOf(b).map((account) => {
+        const taxes = b.taxes.find((t) => t.account.id === account.id)
+        return (
+          <Fragment key={account.id}>
+            {b.cards
+              .filter((c) => c.account.id === account.id)
+              .map((c) => (
+                <Fragment key={c.closing}>
+                  {!(c.amount === 0 && c.usd > 0) && (
+                    <Row label={c.account.name} tone="expense">
+                      {formatMoney(c.amount, 'ARS')}
+                    </Row>
+                  )}
+                  {c.usd > 0 && (
+                    <Row label={c.account.name} tone="expense">
+                      {formatMoney(c.usd, 'USD')}
+                    </Row>
+                  )}
+                </Fragment>
+              ))}
+            {taxes && (
+              <Row label={s.taxesOf(account.name)} tone={taxes.amount < 0 ? 'income' : 'expense'}>
+                {taxes.amount < 0 ? `− ${formatMoney(-taxes.amount, 'ARS')}` : formatMoney(taxes.amount, 'ARS')}
+              </Row>
+            )}
+          </Fragment>
+        )
+      })}
       {b.cardsUsd > 0 &&
         (b.rate ? (
           <Row label={s.cardsEquivalentArs(formatMoney(b.cardsUsd, 'USD'))} tone="expense">
@@ -213,6 +237,7 @@ export function BalanceScreen({
   savings,
   rates,
   inheritedRates,
+  statementTaxes,
   ratesApi,
 }: {
   expenses: Expense[]
@@ -222,14 +247,15 @@ export function BalanceScreen({
   savings: Entry[]
   rates: Rates
   inheritedRates: Set<MonthId>
+  statementTaxes: StatementTaxesMap
   ratesApi: RatesApi
 }) {
   const [month, setMonth] = useState(() => buenosAiresDay(new Date()).slice(0, 7))
   const [failed, setFailed] = useState(false)
   const views = useMemo(() => buildAccountViews(expenses, cards), [expenses, cards])
   const balance = useMemo(
-    () => buildBalance({ month, incomes, savings, fixed, rates, rateInherited: inheritedRates.has(month), views, cycles: cards.cycles }),
-    [month, incomes, savings, fixed, rates, inheritedRates, views, cards.cycles],
+    () => buildBalance({ month, incomes, savings, fixed, rates, rateInherited: inheritedRates.has(month), views, cycles: cards.cycles, statementTaxes }),
+    [month, incomes, savings, fixed, rates, inheritedRates, views, cards.cycles, statementTaxes],
   )
 
   return (

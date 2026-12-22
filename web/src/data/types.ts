@@ -6,6 +6,7 @@ import type { Expense } from '../lib/expense'
 import type { MerchantEntry } from '../merchants/merchantsApi'
 import type { Entry } from '../money/entries'
 import type { Person } from '../shared/types'
+import type { StatementTaxesMap } from '../statementTaxes/types'
 
 export type MonthId = string
 
@@ -33,6 +34,8 @@ export type AppConfig = {
   months: MonthId[]
   // Installment plans of config/installments, by id.
   plans: Plan[]
+  // Taxes and refunds of each statement, by cycle key (config/statementTaxes).
+  statementTaxes: StatementTaxesMap
 }
 
 export type UncategorizedItem = {

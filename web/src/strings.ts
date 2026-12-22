@@ -33,6 +33,27 @@ export const strings = {
     fixed: 'Gastos fijos',
     money: 'Ingresos y ahorro',
     caps: 'Tope de gasto',
+    taxes: 'Impuestos de tarjetas',
+  },
+  taxes: {
+    intro: 'Los impuestos y las devoluciones que trae cada resumen, una vez cerrado. Solo cuentan en Balance, en el mes en que vence el resumen.',
+    apiError: 'No se pudo guardar el cambio. Probá de nuevo.',
+    statementDates: (closing: string, due: string, balanceMonth: string) => `cierra ${closing} · vence ${due} · cuenta en el Balance de ${balanceMonth}`,
+    kinds: { tax: 'Impuesto', refund: 'Devolución' },
+    kindLabel: 'Tipo',
+    amountLabel: 'Monto (ARS)',
+    noteLabel: 'Descripción (opcional)',
+    add: 'Agregar',
+    net: 'Neto',
+    noLines: 'Sin impuestos cargados.',
+    markNone: 'No tiene impuestos',
+    none: 'Sin impuestos.',
+    unmarkNone: 'Desmarcar',
+    open: (month: string, date: string) => `El resumen de ${month} cierra el ${date}.`,
+    noCycle: (month: string) => `Sin corte cargado para ${month}.`,
+    invalidAmount: 'Ingresá un monto mayor a cero, por ejemplo 12.000,50.',
+    noteTooLong: 'La descripción puede tener hasta 60 caracteres.',
+    removeAria: (kind: string, label: string) => `Eliminar ${kind} ${label}`,
   },
   caps: {
     intro: 'El tope de gasto es lo máximo que querés gastar en tarjeta en un mes. La vista Inicio muestra cuánto va gastado. Cada mes nuevo empieza con el tope del mes anterior, y después lo podés cambiar.',
@@ -85,6 +106,10 @@ export const strings = {
     goCategorize: 'Categorizar compras',
     newCards: (n: number, cards: string) => (n === 1 ? `Hay una tarjeta nueva sin cuenta asignada: ${cards}.` : `Hay ${n} tarjetas nuevas sin cuenta asignada: ${cards}.`),
     goCards: 'Asignar cuenta',
+    missingTaxes: (n: number, list: string | null) =>
+      n === 1 ? `Faltan cargar los impuestos del resumen de ${list}.` : list ? `Faltan cargar los impuestos de ${n} resúmenes: ${list}.` : `Faltan cargar los impuestos de ${n} resúmenes.`,
+    shortTaxes: (n: number) => `impuestos de ${n} ${n === 1 ? 'resumen' : 'resúmenes'}`,
+    goTaxes: 'Cargar impuestos',
   },
   history: {
     title: 'Histórico',
@@ -132,6 +157,7 @@ export const strings = {
     missingCardsRate: 'Cargá el TC de este mes para sumar los dólares de las tarjetas al total.',
     sharedPurchases: 'Compras compartidas',
     totalCards: 'TOTAL TARJETAS (ARS)',
+    taxesOf: (account: string) => `Impuestos ${account}`,
   },
   fixed: {
     error: 'No se pudieron cargar los gastos fijos.',
@@ -373,6 +399,10 @@ export const strings = {
     deleteSelected: (n: number) => (n === 0 ? 'Eliminar seleccionadas' : `Eliminar seleccionadas (${n})`),
     deleteCyclesTitle: (n: number) => (n === 1 ? '¿Eliminar 1 fecha de corte?' : `¿Eliminar ${n} fechas de corte?`),
     deleteCyclesText: 'Cambian los períodos de esta cuenta en Gastos. Podés volver a cargarlas después.',
+    deleteCyclesTaxesWarning: (...closings: string[]) =>
+      closings.length === 1
+        ? `El corte ${closings[0]} tiene impuestos cargados: dejan de contar en Balance hasta que lo vuelvas a cargar.`
+        : `Los cortes ${closings.join(', ')} tienen impuestos cargados: dejan de contar en Balance hasta que los vuelvas a cargar.`,
     closingRequired: 'Ingresá una fecha de corte válida.',
     addOneHeading: 'Agregar una fecha de corte',
     loadSeveralHeading: 'Cargar varias fechas de corte',

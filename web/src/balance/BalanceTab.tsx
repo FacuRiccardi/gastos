@@ -28,7 +28,7 @@ export function BalanceTab() {
   if (error) return <ScreenError>{error.error}</ScreenError>
   if (!config.data || !data) return <BalanceSkeleton />
 
-  const props = { ...data, cards: config.data.cards }
+  const props = { ...data, cards: config.data.cards, statementTaxes: config.data.statementTaxes }
   return (
     <div className="grid gap-4">
       <BalanceScreen {...props} ratesApi={store.ratesApi} />

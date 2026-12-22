@@ -213,6 +213,14 @@ describe('other config documents', () => {
     await assertFails(deleteDoc(doc(db, 'meta/uncategorized')));
   });
 
+  it('lets the household write statement taxes, but not other keys, and not delete them', async () => {
+    const db = household();
+    await assertSucceeds(setDoc(doc(db, 'config/statementTaxes'), { items: { 'a1_2026-11-27': { lines: { l1: { kind: 'tax', amount: 12000 } } } } }, { merge: true }));
+    await assertSucceeds(updateDoc(doc(db, 'config/statementTaxes'), { 'items.a1_2026-11-27.none': true }));
+    await assertFails(setDoc(doc(db, 'config/statementTaxes'), { extra: 1 }, { merge: true }));
+    await assertFails(deleteDoc(doc(db, 'config/statementTaxes')));
+  });
+
   it('does not allow other documents under config or meta', async () => {
     const db = household();
     await assertFails(setDoc(doc(db, 'config/other'), { items: {} }));

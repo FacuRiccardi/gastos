@@ -82,7 +82,7 @@ describe('fake backend', () => {
     await backend.readMonth('2026-10')
     await backend.readMonth('2030-01')
     await backend.readUncategorized()
-    expect(backend.reads).toEqual(['config', 'config', 'config', 'config', 'config', 'config', 'config', 'month:2026-10', 'month:2030-01', 'uncategorized'])
+    expect(backend.reads).toEqual(['config', 'config', 'config', 'config', 'config', 'config', 'config', 'config', 'month:2026-10', 'month:2030-01', 'uncategorized'])
   })
 
   it('reads an empty database as empty lists', async () => {
@@ -96,6 +96,7 @@ describe('fake backend', () => {
       people: [],
       months: [],
       plans: [],
+      statementTaxes: {},
     })
     expect(await backend.readMonth('2026-10')).toBeNull()
     expect(await backend.readUncategorized()).toEqual([])
@@ -391,5 +392,32 @@ describe('fake backend', () => {
       cycles: [{ accountId: a2, closingDate: '2026-10-20', dueDate: null, month: '2026-10' }],
     })
     expect(config.seenCards).toEqual([{ last4: '9999', type: 'debit', holder: 'ANA', lastSeen: '2026-10-01' }])
+  })
+})
+
+describe('fake backend statement taxes', () => {
+  it('adds and removes lines and sets and clears the mark', async () => {
+    const backend = createFakeBackend()
+    const id = await backend.addTaxLine('a1_2026-11-27', { kind: 'tax', amount: 12000, note: 'Sellos' })
+    await backend.addTaxLine('a1_2026-11-27', { kind: 'refund', amount: 3000 })
+    await backend.setNoTaxes('a2_2026-11-30', true)
+    let taxes = (await backend.readConfig()).statementTaxes
+    expect(taxes['a1_2026-11-27'].lines).toHaveLength(2)
+    expect(taxes['a1_2026-11-27'].lines.find((l) => l.id === id)).toEqual({ id, kind: 'tax', amount: 12000, note: 'Sellos' })
+    expect(taxes['a2_2026-11-30']).toEqual({ lines: [], none: true })
+    await backend.removeTaxLine('a1_2026-11-27', id)
+    await backend.setNoTaxes('a2_2026-11-30', false)
+    taxes = (await backend.readConfig()).statementTaxes
+    expect(taxes['a1_2026-11-27'].lines.map((l) => l.kind)).toEqual(['refund'])
+    expect(taxes['a2_2026-11-30']).toEqual({ lines: [], none: false })
+  })
+})
+
+describe('fake backend statement tax order', () => {
+  it('reads the lines back in the order they were added', async () => {
+    const backend = createFakeBackend()
+    const amounts = [5, 4, 3, 2, 1, 6, 7]
+    for (const amount of amounts) await backend.addTaxLine('a1_2026-11-27', { kind: 'tax', amount })
+    expect((await backend.readConfig()).statementTaxes['a1_2026-11-27'].lines.map((l) => l.amount)).toEqual(amounts)
   })
 })

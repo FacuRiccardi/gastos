@@ -27,12 +27,12 @@ flowchart LR
 
 `web/` is a React app (Vite, TypeScript, Tailwind v4 and [shadcn/ui](https://ui.shadcn.com)) hosted on Firebase Hosting. After signing in with Google it has six tabs:
 
-- **Inicio** (the first one): the **total to pay** of the current statement period and, while the last closed one has not fallen due yet, of that one too (it is hidden once the latest due date among the accounts has passed). Each period says which dates it covers, shows a progress bar against the monthly **spending cap**, "Más datos" (share of the spending per category, as bars and a pie) and the list of purchases. It also shows the alerts for data that is missing: purchases without a category (orange), fixed expenses or incomes of the month not loaded (red) and a new card without an account (yellow), each with a button to the right place.
+- **Inicio** (the first one): the **total to pay** of the current statement period and, while the last closed one has not fallen due yet, of that one too (it is hidden once the latest due date among the accounts has passed). Each period says which dates it covers, shows a progress bar against the monthly **spending cap**, "Más datos" (share of the spending per category, as bars and a pie) and the list of purchases. It also shows the alerts for data that is missing: purchases without a category and closed card statements whose taxes are not loaded yet (orange), fixed expenses or incomes of the month not loaded (red) and a new card without an account (yellow), each with a button to the right place.
 - **Gastos**: the same card for the month you pick.
 - **Tarjetas**: group cards into accounts, assign each card to a person and load each account's statement closing and due dates.
 - **Categorías**: the purchases that still need a category, the categories themselves (name and colour) and the merchant → category dictionary.
-- **Presupuesto**: the fixed monthly expenses (their kinds and what was paid each month, with a 1-2-3 counter for the rent, which is updated every three months), the incomes and the savings (amount, currency, date), and the monthly spending cap.
-- **Balance**: the balance of a month (income − fixed expenses − the card statements that fall due in it) and, below, a collapsible history with one row per month.
+- **Presupuesto**: the fixed monthly expenses (their kinds and what was paid each month, with a 1-2-3 counter for the rent, which is updated every three months), the incomes and the savings (amount, currency, date), and the monthly spending cap, and the **taxes of the card statements**: for each account, the taxes and tax refunds the bank adds to a statement, loaded by hand once it closed (or marked as having none).
+- **Balance**: the balance of a month (income − fixed expenses − the card statements that fall due in it, each account with its statement taxes net of refunds; they count only here, never in Inicio or Gastos) and, below, a collapsible history with one row per month.
 
 Debit cards and cards without an account are left out of the totals; rejected and reversed purchases are listed but never counted. An installment is an ordinary purchase (it counts in the total, the cap, the categories and the balance), labelled "cuota k/N"; categorizing or sharing one applies to every installment of its plan. A "Próximos meses" card in **Gastos** shows what is already committed for the coming months, and a month opens the list of its installments.
 
@@ -70,6 +70,8 @@ Purchases live in `months/{YYYY-MM}` (Buenos Aires calendar month of the purchas
 | `installment` | `{ plan, number, of }` | optional; present on installments |
 
 The category and the shared part of a purchase are in the `edits` map of the same document (written by the web, or by ingestion when the merchant is in the dictionary).
+
+`config/statementTaxes` (written by the web) has one entry in `items` per statement, keyed like its cycle (`{accountId}_{closingDate}`): `lines` maps a generated ID to `kind` (`tax` \| `refund`), `amount` (pesos, always positive: the sign comes from `kind`) and an optional `note`, and `none: true` marks a statement without taxes. A closed statement (from the day after its closing) with no lines and no `none` is pending. Deleting a cycle keeps its lines, so loading the same closing date again brings them back.
 
 `config/installments` holds the plans: `plans` (written only by ingestion) maps a plan ID, the content ID of its purchase, to `merchant`, `total`, `currency`, `count`, `cardLast4`, `cardType`, `cardHolder`, `firstDate`, `purchaseTime` (`HH:MM` of the purchase, kept by installment 1), `created` (how many installments are already purchases) and `status` (`active` \| `cancelled`); `edits` (written by the web) maps it to its `category` and `share`. Installment `k` is dated the purchase's day of the month, `k-1` months later (clamped to the month's last day), and is worth `total / count` rounded down to cents, with the last one absorbing the difference.
 

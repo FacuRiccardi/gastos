@@ -152,6 +152,7 @@ describe('monthDoc', () => {
       people: [],
       months: ['2026-08', '2026-09', '2026-10'],
       plans: [],
+      statementTaxes: {},
     })
     const full = toAppConfig({
       cards: {
@@ -178,6 +179,7 @@ describe('monthDoc', () => {
       people: [],
       months: [],
       plans: [],
+      statementTaxes: {},
     })
   })
 
@@ -266,5 +268,24 @@ describe('monthDoc', () => {
     expect(expenseToUncategorized(uncategorizedToExpense(cuota))).toEqual(cuota)
     const [plain] = toUncategorized({ items: { p1: raw } })
     expect('installment' in plain).toBe(false)
+  })
+})
+
+describe('toAppConfig statementTaxes', () => {
+  it('reads the lines by id, with or without a note, and the mark', () => {
+    const raw = { items: { 'a1_2026-11-27': { lines: { l2: { kind: 'refund', amount: 3000 }, l1: { kind: 'tax', amount: 12000, note: 'Sellos' } }, none: true } } }
+    expect(toAppConfig({ statementTaxes: raw }).statementTaxes).toEqual({
+      'a1_2026-11-27': {
+        lines: [
+          { id: 'l1', kind: 'tax', amount: 12000, note: 'Sellos' },
+          { id: 'l2', kind: 'refund', amount: 3000 },
+        ],
+        none: true,
+      },
+    })
+  })
+  it('tolerates a missing document and an entry without lines', () => {
+    expect(toAppConfig({}).statementTaxes).toEqual({})
+    expect(toAppConfig({ statementTaxes: { items: { x: {} } } }).statementTaxes).toEqual({ x: { lines: [], none: false } })
   })
 })

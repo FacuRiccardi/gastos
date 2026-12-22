@@ -160,6 +160,51 @@ describe('HomeScreen', () => {
       expect(onNavigate).toHaveBeenCalledExactlyOnceWith('toCategorize')
     })
 
+    describe('statement taxes', () => {
+      const acc = (id: string, name: string) => ({ id, name, owner: 'JUAN' })
+      const pending = (account: ReturnType<typeof acc>, closingDate: string, month: string) => ({
+        account,
+        cycle: { accountId: account.id, closingDate, dueDate: null, month },
+      })
+      const facu = acc('a1', 'BBVA Facu')
+      const mai = acc('a2', 'BBVA Mai')
+
+      it('is a medium alert listing the statements by account, that goes to the oldest month', async () => {
+        const onNavigate = renderHome({
+          pendingTaxes: [pending(facu, '2026-10-29', '2026-10'), pending(facu, '2026-11-27', '2026-11'), pending(mai, '2026-11-27', '2026-11')],
+        })
+        const a = alert(/Faltan cargar los impuestos/)
+        expect(a).toHaveAttribute('data-level', 'medium')
+        expect(a).toHaveTextContent('Faltan cargar los impuestos de 3 resúmenes: BBVA Facu (octubre y noviembre 2026), BBVA Mai (noviembre 2026).')
+        await userEvent.click(within(a).getByRole('button', { name: s.goTaxes }))
+        expect(onNavigate).toHaveBeenCalledExactlyOnceWith('taxes', '2026-10')
+      })
+
+      it('names one statement in the singular', () => {
+        renderHome({ pendingTaxes: [pending(facu, '2026-11-27', '2026-11')] })
+        expect(alert(/Faltan cargar/)).toHaveTextContent('Faltan cargar los impuestos del resumen de BBVA Facu (noviembre 2026).')
+      })
+
+      it('only counts them when there are more than three', () => {
+        renderHome({
+          pendingTaxes: [
+            pending(facu, '2026-08-28', '2026-08'),
+            pending(facu, '2026-09-28', '2026-09'),
+            pending(facu, '2026-10-29', '2026-10'),
+            pending(mai, '2026-10-29', '2026-10'),
+          ],
+        })
+        const a = alert(/Faltan cargar/)
+        expect(a).toHaveTextContent('Faltan cargar los impuestos de 4 resúmenes.')
+        expect(a).not.toHaveTextContent('BBVA')
+      })
+
+      it('no alert without pending statements', () => {
+        renderHome({ pendingTaxes: [] })
+        expect(screen.queryByText(/Faltan cargar los impuestos/)).not.toBeInTheDocument()
+      })
+    })
+
     it('no uncategorized alert when the count is zero', () => {
       renderHome({ expenses: [expense({ categoryId: null })] })
       expect(screen.queryByText(/sin categorizar/)).not.toBeInTheDocument()

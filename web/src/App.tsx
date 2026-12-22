@@ -13,6 +13,7 @@ import { BalanceTab } from '@/balance/BalanceTab'
 import type { BudgetSection } from '@/budget/BudgetScreen'
 import { BudgetTab } from '@/budget/BudgetTab'
 import { HomeTab } from '@/home/HomeTab'
+import type { HomeTarget } from '@/home/HomeScreen'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { ExpensesTab } from '@/expenses/ExpensesTab'
 import { NavTab, ScrollableTabsList } from '@/expenses/ScrollableTabsList'
@@ -67,7 +68,10 @@ function Authorized({ user, createBackend, onSignOut }: Pick<AppProps, 'createBa
   const [tab, setTab] = useState<string>('home')
   // The card to open when an alert of the home view takes you to another tab (cleared when you change tab by hand).
   const [openSection, setOpenSection] = useState<string | null>(null)
-  const goTo = (target: 'toCategorize' | 'fixed' | 'money' | 'cards') => {
+  // The month the taxes card opens on when the home alert takes you there.
+  const [taxesMonth, setTaxesMonth] = useState<string | null>(null)
+  const goTo = (target: HomeTarget, month?: string) => {
+    setTaxesMonth(target === 'taxes' ? (month ?? null) : null)
     if (target === 'toCategorize') {
       setTab('categories')
       setOpenSection('toCategorize')
@@ -115,6 +119,7 @@ function Authorized({ user, createBackend, onSignOut }: Pick<AppProps, 'createBa
         onValueChange={(value) => {
           setTab(String(value))
           setOpenSection(null)
+          setTaxesMonth(null)
         }}
       >
         {/* On a phone the tabs are a bar at the bottom; wider screens get a strip that scrolls sideways, with arrows. */}
@@ -154,7 +159,7 @@ function Authorized({ user, createBackend, onSignOut }: Pick<AppProps, 'createBa
           <CategoriesTab onCategorize={categorize} initialOpen={openSection === 'toCategorize' ? 'toCategorize' : null} />
         </TabsContent>
         <TabsContent value="budget">
-          <BudgetTab initialOpen={(openSection as BudgetSection | null) ?? null} />
+          <BudgetTab initialOpen={(openSection as BudgetSection | null) ?? null} taxesMonth={taxesMonth} />
         </TabsContent>
         <TabsContent value="balance">
           <BalanceTab />

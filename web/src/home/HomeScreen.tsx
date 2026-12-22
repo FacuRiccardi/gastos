@@ -16,6 +16,7 @@ import { strings } from '@/strings'
 import type { Caps } from './capsApi'
 import { buildHomePeriods, previousMonthTotal, type PeriodGroup } from './homePeriods'
 import { PeriodCard } from './PeriodCard'
+import type { PendingStatement } from '@/statementTaxes/logic'
 
 const s = strings.home
 
@@ -48,6 +49,30 @@ function AlertBanner({ level, message, action, onAction }: { level: AlertLevel; 
   )
 }
 
+export type HomeTarget = 'toCategorize' | 'fixed' | 'money' | 'cards' | 'taxes'
+
+// "a, b y c".
+const joinEs = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`)
+
+/** "BBVA Facu (octubre y noviembre 2026), BBVA Mai (noviembre 2026)": by account, in the order given. */
+function pendingList(pending: PendingStatement[]): string {
+  const byAccount = new Map<string, { name: string; months: string[] }>()
+  for (const { account, cycle } of pending) {
+    const entry = byAccount.get(account.id) ?? { name: account.name, months: [] }
+    entry.months.push(cycle.month)
+    byAccount.set(account.id, entry)
+  }
+  return [...byAccount.values()]
+    .map(({ name, months }) => {
+      const labels = months.map((m) => strings.gastos.monthLabel(m).toLowerCase())
+      // Within one year, the year only once at the end.
+      const oneYear = months.every((m) => m.slice(0, 4) === months[0].slice(0, 4))
+      const shown = oneYear ? labels.map((l, i) => (i < labels.length - 1 ? l.split(' ')[0] : l)) : labels
+      return `${name} (${joinEs(shown)})`
+    })
+    .join(', ')
+}
+
 // "Inicio": what to pay now, how it compares with the spending cap, and what data is missing.
 export function HomeScreen({
   expenses,
@@ -61,6 +86,7 @@ export function HomeScreen({
   newCards,
   onCategoryChange,
   sharing,
+  pendingTaxes = [],
   onNavigate,
 }: {
   expenses: Expense[]
@@ -74,7 +100,9 @@ export function HomeScreen({
   newCards: DetectedCard[]
   onCategoryChange: (expense: Expense, categoryId: string | null) => void
   sharing?: Sharing
-  onNavigate: (tab: 'toCategorize' | 'fixed' | 'money' | 'cards') => void
+  // Closed statements without their taxes loaded, oldest first.
+  pendingTaxes?: PendingStatement[]
+  onNavigate: (tab: HomeTarget, month?: string) => void
 }) {
   const phone = useIsPhone()
   const [alertsOpen, setAlertsOpen] = useState(false)
@@ -95,6 +123,15 @@ export function HomeScreen({
     alerts.push({ id: 'income', level: 'high', short: s.shortIncome, message: s.missingIncome(strings.gastos.monthLabel(month), list(missingIncome)), action: s.goIncome, go: () => onNavigate('money') })
   if (uncategorizedCount > 0)
     alerts.push({ id: 'categorize', level: 'medium', short: s.shortCategorize(uncategorizedCount), message: s.uncategorized(uncategorizedCount), action: s.goCategorize, go: () => onNavigate('toCategorize') })
+  if (pendingTaxes.length > 0)
+    alerts.push({
+      id: 'taxes',
+      level: 'medium',
+      short: s.shortTaxes(pendingTaxes.length),
+      message: s.missingTaxes(pendingTaxes.length, pendingTaxes.length <= 3 ? pendingList(pendingTaxes) : null),
+      action: s.goTaxes,
+      go: () => onNavigate('taxes', pendingTaxes[0].cycle.month),
+    })
   if (newCards.length > 0)
     alerts.push({ id: 'cards', level: 'low', short: s.shortCards, message: s.newCards(newCards.length, list(newCards.map((c) => `····${c.last4}`))), action: s.goCards, go: () => onNavigate('cards') })
 

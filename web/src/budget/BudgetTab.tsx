@@ -10,6 +10,9 @@ import type { FixedType } from '@/fixed/fixedApi'
 import { CapsScreen, type MonthCap } from '@/home/CapsScreen'
 import { buenosAiresDay } from '@/lib/dates'
 import { MoneyScreen } from '@/money/MoneyScreen'
+import type { AppConfig } from '@/data/types'
+import { initialTaxesMonth } from '@/statementTaxes/logic'
+import { StatementTaxesScreen } from '@/statementTaxes/StatementTaxesScreen'
 import { BudgetScreen, type BudgetSection } from './BudgetScreen'
 
 const currentMonth = () => buenosAiresDay(new Date()).slice(0, 7)
@@ -48,15 +51,35 @@ function CapsCard({ existing }: { existing: MonthId[] }) {
   return <CapsScreen month={month} onMonthChange={setMonth} cap={cap} api={store.capsApi} />
 }
 
-export function BudgetTab({ initialOpen }: { initialOpen?: BudgetSection | null }) {
+// Reads only the config: the cycles, the accounts and the taxes already loaded.
+function TaxesCard({ config, taxesMonth }: { config: AppConfig; taxesMonth?: MonthId | null }) {
+  const store = useDataStore()
+  const today = buenosAiresDay(new Date())
+  const [month, setMonth] = useState(() => taxesMonth ?? initialTaxesMonth(config.cards.cycles, today))
+  return (
+    <StatementTaxesScreen
+      month={month}
+      onMonthChange={setMonth}
+      accounts={config.cards.accounts}
+      cycles={config.cards.cycles}
+      taxes={config.statementTaxes}
+      api={store.statementTaxesApi}
+      today={today}
+    />
+  )
+}
+
+// `taxesMonth`: the month the taxes card opens on (the home view's alert points to the oldest pending statement).
+export function BudgetTab({ initialOpen, taxesMonth }: { initialOpen?: BudgetSection | null; taxesMonth?: MonthId | null }) {
   const config = useConfig()
   if (config.status === 'error') return <ScreenError>{config.error}</ScreenError>
-  if (!config.data) return <ClosedCardsSkeleton count={3} />
+  if (!config.data) return <ClosedCardsSkeleton count={4} />
   return (
     <BudgetScreen
       fixed={<FixedCard types={config.data.fixedTypes} />}
       money={<MoneyCard />}
       caps={<CapsCard existing={config.data.months} />}
+      taxes={<TaxesCard config={config.data} taxesMonth={taxesMonth} />}
       initialOpen={initialOpen}
     />
   )

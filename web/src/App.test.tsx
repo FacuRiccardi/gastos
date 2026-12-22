@@ -155,7 +155,7 @@ describe('App home with month documents', () => {
         },
       ],
     })
-  const expectedReads = ['config', 'config', 'config', 'config', 'config', 'config', 'config', 'uncategorized', 'month:2026-09', 'month:2026-10', 'month:2026-11']
+  const expectedReads = ['config', 'config', 'config', 'config', 'config', 'config', 'config', 'config', 'uncategorized', 'month:2026-09', 'month:2026-10', 'month:2026-11']
   const sorted = (list: string[]) => [...list].sort()
 
   async function openHome(extra: Partial<AppConfig> = {}) {
@@ -175,6 +175,14 @@ describe('App home with month documents', () => {
     expect(sorted(backend.reads)).toEqual(sorted(expectedReads))
     expect(app.createBackend).toHaveBeenCalledTimes(1)
     expect(screen.getByText(strings.home.uncategorized(1))).toBeInTheDocument()
+  })
+
+  it('the taxes alert opens Presupuesto on the oldest pending statement', async () => {
+    await openHome({ statementTaxes: { 'a1_2026-08-05': { lines: [], none: true } } })
+    await userEvent.click(screen.getByRole('button', { name: strings.home.goTaxes }))
+    expect(screen.getByRole('tab', { name: strings.tabs.budget })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText(strings.gastos.monthLabel('2026-09'))).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Banco Uno' })).toBeInTheDocument()
   })
 
   it('switching to another tab and back to home reads nothing more', async () => {

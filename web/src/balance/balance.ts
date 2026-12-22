@@ -6,6 +6,9 @@ import { addDays } from '@/lib/dates'
 import type { Expense } from '@/lib/expense'
 import type { Currency, Entry, Owner } from '@/money/entries'
 import { sharedByPerson } from '@/shared/sharedTotals'
+import { cycleKey } from '@/cards/types'
+import { netOf } from '@/statementTaxes/logic'
+import type { StatementTaxesMap } from '@/statementTaxes/types'
 import type { Rates } from './ratesApi'
 
 // Used only when a closing date has no due date loaded.
@@ -30,7 +33,10 @@ export type Balance = {
   cardsUsd: number
   // What other people owe for the shared purchases of these statements, in pesos.
   cardsShared: number
-  // Pesos of the statements plus their dollars at the month's rate, minus the shared part. Without a rate the dollars are left out.
+  // Net taxes (taxes minus refunds) of the statements due in the month, per account with at least one line, in pesos.
+  taxes: { account: Account; amount: number }[]
+  taxesTotal: number
+  // Pesos of the statements plus their dollars at the month's rate, minus the shared part, plus the taxes. Without a rate the dollars are left out.
   cardsTotal: number
   missingCardsRate: boolean
   // Some statement has a currency other than pesos or dollars, which is not counted.
@@ -64,6 +70,7 @@ export function buildBalance({
   rateInherited,
   views,
   cycles,
+  statementTaxes,
 }: {
   month: string
   incomes: Entry[]
@@ -73,6 +80,7 @@ export function buildBalance({
   rateInherited: boolean
   views: AccountView[]
   cycles: CardsData['cycles']
+  statementTaxes: StatementTaxesMap
 }): Balance {
   // ---- incomes
   const lines = new Map<string, IncomeLine>()
@@ -113,7 +121,16 @@ export function buildBalance({
   const cardsUsd = r2(cards.reduce((s, c) => s + c.usd, 0))
   const missingCardsRate = cardsUsd > 0 && !rate
   const cardsShared = sharedByPerson(cardExpenses, [], rate).total
-  const cardsTotal = r2(cards.reduce((s, c) => s + c.amount, 0) + (rate ? cardsUsd * rate : 0) - cardsShared)
+  // ---- taxes of the statements due in the month: from the cycles, so the first cycle of an account (no period) counts too
+  const taxes: Balance['taxes'] = []
+  for (const view of views) {
+    const due = cycles.filter(
+      (c) => c.accountId === view.account.id && dueMonthOf(c.closingDate, c.dueDate) === month && (statementTaxes[cycleKey(c.accountId, c.closingDate)]?.lines.length ?? 0) > 0,
+    )
+    if (due.length > 0) taxes.push({ account: view.account, amount: r2(due.reduce((s, c) => s + netOf(statementTaxes[cycleKey(c.accountId, c.closingDate)]), 0)) })
+  }
+  const taxesTotal = r2(taxes.reduce((s, t) => s + t.amount, 0))
+  const cardsTotal = r2(cards.reduce((s, c) => s + c.amount, 0) + (rate ? cardsUsd * rate : 0) - cardsShared + taxesTotal)
 
   // ---- savings (shown, not part of the balance)
   const sum = (list: Entry[]) => {
@@ -136,6 +153,8 @@ export function buildBalance({
     cards,
     cardsUsd,
     cardsShared,
+    taxes,
+    taxesTotal,
     cardsTotal,
     missingCardsRate,
     cardsForeign,

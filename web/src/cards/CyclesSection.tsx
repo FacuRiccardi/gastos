@@ -30,7 +30,8 @@ import { Disclosure } from './Disclosure'
 import { parseCyclesText, type CycleLineError } from './cardLogic'
 import { cycleMonthErrors, monthChoices, proposeCycleMonths } from './cycleMonths'
 import { usePending, type Run } from './usePending'
-import type { Account, Cycle, NewCycle } from './types'
+import { cycleKey, type Account, type Cycle, type NewCycle } from './types'
+import type { StatementTaxesMap } from '@/statementTaxes/types'
 
 const s = strings.cards
 
@@ -45,10 +46,13 @@ export function CyclesSection({
   account,
   cycles,
   api,
+  taxes = {},
 }: {
   account: Account
   cycles: Cycle[]
   api: Pick<CardsApi, 'addCycles' | 'deleteCycle'>
+  // The taxes loaded per statement: deleting a cycle that has some warns that they stop counting.
+  taxes?: StatementTaxesMap
 }) {
   const toast = useToast()
   const [bulk, setBulk] = useState('')
@@ -65,6 +69,7 @@ export function CyclesSection({
   const shown = own.slice(0, visible)
   // Only dates that still exist count as selected (live updates can remove some).
   const chosen = selected.filter((d) => storedDates.includes(d))
+  const withTaxes = chosen.filter((d) => (taxes[cycleKey(account.id, d)]?.lines.length ?? 0) > 0).sort()
   const allShownChosen = shown.length > 0 && shown.every((c) => chosen.includes(c.closingDate))
   const toggle = (date: string) =>
     setSelected(chosen.includes(date) ? chosen.filter((d) => d !== date) : [...chosen, date])
@@ -185,6 +190,9 @@ export function CyclesSection({
             <AlertDialogHeader>
               <AlertDialogTitle>{s.deleteCyclesTitle(chosen.length)}</AlertDialogTitle>
               <AlertDialogDescription>{s.deleteCyclesText}</AlertDialogDescription>
+              {withTaxes.length > 0 && (
+                <p className="text-sm font-medium text-amber-700 dark:text-amber-400">{s.deleteCyclesTaxesWarning(...withTaxes.map(formatCalendarDate))}</p>
+              )}
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{s.cancel}</AlertDialogCancel>

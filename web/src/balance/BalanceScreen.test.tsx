@@ -96,6 +96,72 @@ describe('BalanceTab', () => {
     expect(monthReads(backend)).toEqual(['month:2026-10', 'month:2026-11'])
   })
 
+  describe('statement taxes', () => {
+    const cycles = [
+      { accountId: 'a1', closingDate: '2026-09-05', dueDate: '2026-09-15', month: '2026-09' },
+      { accountId: 'a1', closingDate: '2026-10-05', dueDate: '2026-11-03', month: '2026-10' },
+      { accountId: 'a2', closingDate: '2026-10-20', dueDate: '2026-11-05', month: '2026-10' },
+    ]
+    const purchase = {
+      id: 'p1', month: '2026-09', purchaseDate: new Date('2026-09-20T15:00:00Z'), receivedAt: new Date('2026-09-20T15:30:00Z'),
+      merchant: 'COMERCIO', amount: 1000, currency: 'ARS', cardLast4: '1234', cardType: 'credit' as const, cardHolder: 'ANA',
+    }
+    const renderTaxes = (
+      statementTaxes: Record<string, { lines: { id: string; kind: 'tax' | 'refund'; amount: number }[]; none: boolean }>,
+      months = [month('2026-09', { expenses: [purchase] }), month('2026-11')],
+    ) =>
+      render(
+        <DataProvider
+          store={
+            new DataStore(
+              createFakeBackend({
+                config: {
+                  cards: {
+                    accounts: [{ id: 'a1', name: 'BBVA Facu', owner: 'Ana' }, { id: 'a2', name: 'BBVA Mai', owner: 'Mai' }],
+                    cards: [{ last4: '1234', type: 'credit', holder: 'ANA', accountId: 'a1' }],
+                    cycles,
+                  },
+                  statementTaxes,
+                },
+                months,
+              }),
+            )
+          }
+        >
+          <BalanceTab />
+        </DataProvider>,
+      )
+
+    it('shows the net per account after its statement, also for an account with no purchases, and adds it to the total', async () => {
+      renderTaxes({
+        'a1_2026-10-05': { lines: [{ id: 'l1', kind: 'tax', amount: 20300 }, { id: 'l2', kind: 'refund', amount: 3000 }], none: false },
+        'a2_2026-10-20': { lines: [{ id: 'l1', kind: 'tax', amount: 500 }], none: false },
+      })
+      await screen.findByRole('region', { name: s.title })
+      const block = within(cardsBlock())
+      const facu = block.getByText(s.taxesOf('BBVA Facu'))
+      expect(block.getByText('BBVA Facu').compareDocumentPosition(facu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(block.getByText(ars(17300))).toBeInTheDocument()
+      expect(block.getByText(s.taxesOf('BBVA Mai'))).toBeInTheDocument()
+      expect(block.getByText(ars(500))).toBeInTheDocument()
+      expect(block.getByText(ars(18800))).toBeInTheDocument()
+    })
+
+    it('shows a negative net with a minus sign, in green', async () => {
+      renderTaxes({ 'a1_2026-10-05': { lines: [{ id: 'l1', kind: 'refund', amount: 3000 }], none: false } })
+      await screen.findByRole('region', { name: s.title })
+      expect(within(cardsBlock()).getByText(plain(`− ${formatMoney(3000, 'ARS')}`))).toHaveClass('text-green-600')
+      expect(within(cardsBlock()).queryByText(s.taxesOf('BBVA Mai'))).not.toBeInTheDocument()
+    })
+
+    it('lists the due month of a statement that only has taxes in the history', async () => {
+      renderTaxes({ 'a2_2026-10-20': { lines: [{ id: 'l1', kind: 'tax', amount: 500 }], none: false } }, [])
+      await openHistory()
+      expect(screen.queryByText(strings.history.empty)).not.toBeInTheDocument()
+      expect(await screen.findAllByText(strings.gastos.monthLabel('2026-11'))).not.toHaveLength(0)
+    })
+  })
+
   describe('card dollars', () => {
     const purchase = (id: string, amount: number, currency: 'ARS' | 'USD') => ({
       id,
