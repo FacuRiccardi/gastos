@@ -93,7 +93,7 @@ describe('DataStore', () => {
     expect(backend.reads.filter((r) => r.startsWith('month:'))).toEqual(['month:2026-09', 'month:2026-10'])
     expect([...store.getState().months.keys()]).toEqual(['2026-09', '2026-10'])
     await store.loadConfig()
-    expect(backend.reads.filter((r) => r === 'config')).toHaveLength(7)
+    expect(backend.reads.filter((r) => r === 'config')).toHaveLength(8)
   })
 
   it('a missing month is cached as null and not read again', async () => {
@@ -537,5 +537,26 @@ describe('DataStore cardsApi', () => {
     ])
     expect(backend.reads).toEqual(reads)
     expect(cardsOf()).toEqual(await persisted())
+  })
+})
+
+describe('DataStore statement taxes', () => {
+  it('updates the config without reading it again, and deleting a cycle leaves the taxes alone', async () => {
+    const backend = createFakeBackend({
+      config: { cards: { accounts: [{ id: 'a1', name: 'BBVA', owner: 'Ana' }], cards: [], cycles: [{ accountId: 'a1', closingDate: '2026-11-27', dueDate: null, month: '2026-11' }] } },
+    })
+    const store = new DataStore(backend)
+    await store.loadConfig()
+    const reads = backend.reads.length
+    const id = await store.statementTaxesApi.addLine('a1_2026-11-27', { kind: 'tax', amount: 100 })
+    expect(store.getState().config.data?.statementTaxes['a1_2026-11-27']).toEqual({ lines: [{ id, kind: 'tax', amount: 100 }], none: false })
+    await store.statementTaxesApi.setNone('a1_2026-11-27', true)
+    expect(store.getState().config.data?.statementTaxes['a1_2026-11-27'].none).toBe(true)
+    await store.statementTaxesApi.removeLine('a1_2026-11-27', id)
+    expect(store.getState().config.data?.statementTaxes['a1_2026-11-27']).toEqual({ lines: [], none: true })
+    await store.cardsApi.deleteCycle('a1', '2026-11-27')
+    expect(store.getState().config.data?.statementTaxes['a1_2026-11-27']).toEqual({ lines: [], none: true })
+    expect((await backend.readConfig()).statementTaxes['a1_2026-11-27']).toEqual({ lines: [], none: true })
+    expect(backend.reads.length).toBe(reads + 8)
   })
 })

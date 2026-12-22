@@ -111,6 +111,7 @@ describe('firestore backend on an empty database', () => {
       people: [],
       months: [],
       plans: [],
+      statementTaxes: {},
     })
     expect(await backend.readMonth('2026-10')).toBeNull()
     expect(await backend.readUncategorized()).toEqual([])
@@ -208,6 +209,20 @@ describe('firestore backend on a seeded database', () => {
     expect((await getDoc(doc(db, 'months/2026-10'))).data()?.edits.p2).toEqual({ category: 'c1' })
     expect(await categoryOf('2026-10', 'p2')).toBe('c1')
     expect((await getDoc(doc(db, 'months/2026-10'))).data()?.purchases).toEqual(before)
+  })
+
+  it('statement taxes: add and remove lines, set and clear the mark', async () => {
+    const id = await backend.addTaxLine('a1_2026-11-27', { kind: 'tax', amount: 12000, note: 'Sellos' })
+    const refund = await backend.addTaxLine('a1_2026-11-27', { kind: 'refund', amount: 3000 })
+    await backend.setNoTaxes('a1_2026-11-27', true)
+    expect((await getDoc(doc(householdDb(), 'config/statementTaxes'))).data()).toEqual({
+      items: { 'a1_2026-11-27': { lines: { [id]: { kind: 'tax', amount: 12000, note: 'Sellos' }, [refund]: { kind: 'refund', amount: 3000 } }, none: true } },
+    })
+    await backend.removeTaxLine('a1_2026-11-27', id)
+    await backend.setNoTaxes('a1_2026-11-27', false)
+    expect((await backend.readConfig()).statementTaxes).toEqual({
+      'a1_2026-11-27': { lines: [{ id: refund, kind: 'refund', amount: 3000 }], none: false },
+    })
   })
 
   it('createPerson writes config/people and readConfig returns it', async () => {

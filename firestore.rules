@@ -69,7 +69,7 @@ service cloud.firestore {
     match /config/{doc} {
       allow read: if isHousehold();
       allow create, update: if isHousehold()
-        && doc in ['categories', 'fixedTypes', 'merchants', 'people']
+        && doc in ['categories', 'fixedTypes', 'merchants', 'people', 'statementTaxes']
         && request.resource.data.keys().hasOnly(['items']);
       allow delete: if false;
     }

@@ -16,7 +16,7 @@ import type { CardsApi } from '../cards/cardsApi'
 import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Backend, PurchaseRef } from './backend'
-import { toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
+import { taxLineDoc, toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { MonthId, UncategorizedItem } from './types'
 
@@ -122,8 +122,8 @@ export function createFirestoreBackend(db: Firestore): Backend {
 
   return {
     async readConfig() {
-      const [cardsSnap, categories, fixedTypes, merchants, people, months, installments] = await Promise.all(
-        ['cards', 'categories', 'fixedTypes', 'merchants', 'people', 'months', 'installments'].map((name) => getDoc(configRef(name))),
+      const [cardsSnap, categories, fixedTypes, merchants, people, months, installments, statementTaxes] = await Promise.all(
+        ['cards', 'categories', 'fixedTypes', 'merchants', 'people', 'months', 'installments', 'statementTaxes'].map((name) => getDoc(configRef(name))),
       )
       return toAppConfig({
         cards: cardsSnap.data() ?? null,
@@ -133,6 +133,7 @@ export function createFirestoreBackend(db: Firestore): Backend {
         people: people.data() ?? null,
         months: months.data() ?? null,
         installments: installments.data() ?? null,
+        statementTaxes: statementTaxes.data() ?? null,
       })
     },
     async readMonth(id) {
@@ -252,6 +253,17 @@ export function createFirestoreBackend(db: Firestore): Backend {
     },
     async setCap(month, amount) {
       await writeMonth(month, { cap: amount, capInherited: false })
+    },
+    async addTaxLine(cycleId, line) {
+      const id = crypto.randomUUID()
+      await merge('statementTaxes', { items: { [cycleId]: { lines: { [id]: taxLineDoc(line) } } } })
+      return id
+    },
+    async removeTaxLine(cycleId, lineId) {
+      await merge('statementTaxes', { items: { [cycleId]: { lines: { [lineId]: DELETE } } } })
+    },
+    async setNoTaxes(cycleId, none) {
+      await merge('statementTaxes', { items: { [cycleId]: { none: none ? true : DELETE } } })
     },
   }
 }

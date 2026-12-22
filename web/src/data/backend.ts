@@ -3,6 +3,7 @@ import type { CardsApi } from '../cards/cardsApi'
 import type { PlanEdit } from '../installments/types'
 import type { Entry, EntryKind, NewEntry } from '../money/entries'
 import type { Share } from '../shared/types'
+import type { NewTaxLine } from '../statementTaxes/types'
 import type { AppConfig, MonthData, MonthId, UncategorizedItem } from './types'
 
 export type PurchaseRef = { month: MonthId; id: string }
@@ -41,4 +42,8 @@ export interface Backend {
   removeEntry(kind: EntryKind, entry: Entry): Promise<void>
   setRate(month: MonthId, rate: number): Promise<void>
   setCap(month: MonthId, amount: number | null): Promise<void>
+  // config/statementTaxes.items[cycleId]: add a line (returns its generated id), remove one, set or clear the "no taxes" mark.
+  addTaxLine(cycleId: string, line: NewTaxLine): Promise<string>
+  removeTaxLine(cycleId: string, lineId: string): Promise<void>
+  setNoTaxes(cycleId: string, none: boolean): Promise<void>
 }

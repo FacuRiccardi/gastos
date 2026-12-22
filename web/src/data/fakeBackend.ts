@@ -4,7 +4,7 @@ import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Entry } from '../money/entries'
 import type { Backend } from './backend'
-import { toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
+import { taxLineDoc, toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { AppConfig, MonthData, MonthId, UncategorizedItem } from './types'
 
@@ -109,6 +109,19 @@ function configDocs(config: Partial<AppConfig>, months: MonthData[]): Record<str
           },
         }
       : {}),
+    // Like production before the first line: config/statementTaxes exists only once something was loaded.
+    ...(config.statementTaxes
+      ? {
+          'config/statementTaxes': {
+            items: Object.fromEntries(
+              Object.entries(config.statementTaxes).map(([cycleId, t]) => [
+                cycleId,
+                { lines: Object.fromEntries(t.lines.map(({ id, ...l }) => [id, taxLineDoc(l)])), ...(t.none ? { none: true } : {}) },
+              ]),
+            ),
+          },
+        }
+      : {}),
   }
 }
 
@@ -181,7 +194,7 @@ export function createFakeBackend(
   return {
     reads,
     async readConfig() {
-      reads.push('config', 'config', 'config', 'config', 'config', 'config', 'config')
+      reads.push('config', 'config', 'config', 'config', 'config', 'config', 'config', 'config')
       return toAppConfig({
         cards: docs.get('config/cards') ?? null,
         categories: docs.get('config/categories') ?? null,
@@ -190,6 +203,7 @@ export function createFakeBackend(
         people: docs.get('config/people') ?? null,
         months: docs.get('config/months') ?? null,
         installments: docs.get('config/installments') ?? null,
+        statementTaxes: docs.get('config/statementTaxes') ?? null,
       })
     },
     async readMonth(id) {
@@ -283,6 +297,17 @@ export function createFakeBackend(
     },
     async setCap(month, amount) {
       await writeMonth(month, { cap: amount, capInherited: false })
+    },
+    async addTaxLine(cycleId, line) {
+      const id = crypto.randomUUID()
+      merge('config/statementTaxes', { items: { [cycleId]: { lines: { [id]: taxLineDoc(line) } } } })
+      return id
+    },
+    async removeTaxLine(cycleId, lineId) {
+      merge('config/statementTaxes', { items: { [cycleId]: { lines: { [lineId]: DELETE } } } })
+    },
+    async setNoTaxes(cycleId, none) {
+      merge('config/statementTaxes', { items: { [cycleId]: { none: none ? true : DELETE } } })
     },
   }
 }

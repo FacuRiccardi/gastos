@@ -10,6 +10,7 @@ import type { Expense } from '../lib/expense'
 import type { MerchantEntry } from '../merchants/merchantsApi'
 import type { Entry, EntryKind } from '../money/entries'
 import type { Person, Share } from '../shared/types'
+import type { NewTaxLine, StatementTaxesMap, TaxLine } from '../statementTaxes/types'
 import type { AppConfig, MonthData, MonthId, SeenCard, UncategorizedItem } from './types'
 
 type Raw = Record<string, unknown>
@@ -82,6 +83,7 @@ type RawConfig = {
   people?: Raw | null
   months?: Raw | null
   installments?: Raw | null
+  statementTaxes?: Raw | null
 }
 
 /** The plans of `config/installments`, with the category and share of their `edits`. */
@@ -103,6 +105,26 @@ function toPlans(raw: Raw | null | undefined): Plan[] {
       categoryId: (edits[id]?.category as string | undefined) ?? null,
       share: toShare(edits[id]?.share),
     }),
+  )
+}
+
+/** A tax line as stored: the note only when there is one. */
+export function taxLineDoc(line: NewTaxLine): Raw {
+  return { kind: line.kind, amount: line.amount, ...(line.note ? { note: line.note } : {}) }
+}
+
+/** `config/statementTaxes`: the lines of each statement by id, and its "no taxes" mark. */
+function toStatementTaxes(raw: Raw | null | undefined): StatementTaxesMap {
+  return Object.fromEntries(
+    byKey(mapOf(raw?.items)).map(([cycleId, d]) => [
+      cycleId,
+      {
+        lines: byKey(mapOf(d.lines)).map(
+          ([id, l]): TaxLine => ({ id, kind: l.kind as TaxLine['kind'], amount: l.amount as number, ...(typeof l.note === 'string' ? { note: l.note } : {}) }),
+        ),
+        none: d.none === true,
+      },
+    ]),
   )
 }
 
@@ -142,7 +164,7 @@ export function toAppConfig(raw: RawConfig): AppConfig {
     .map(([id, d]): Person => ({ id, name: (d.name as string | undefined) ?? '' }))
     .sort(byName)
   const months = [...((raw.months?.list as MonthId[] | undefined) ?? [])].sort()
-  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, people, months, plans: toPlans(raw.installments) }
+  return { cards: cardsData, seenCards, categories, fixedTypes, merchants, people, months, plans: toPlans(raw.installments), statementTaxes: toStatementTaxes(raw.statementTaxes) }
 }
 
 /** The `meta/uncategorized` document, newest purchase first. */
