@@ -4,7 +4,7 @@ import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Entry } from '../money/entries'
 import type { Backend } from './backend'
-import { taxLineDoc, toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
+import { newTaxLineId, taxLineDoc, toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { AppConfig, MonthData, MonthId, UncategorizedItem } from './types'
 
@@ -299,7 +299,7 @@ export function createFakeBackend(
       await writeMonth(month, { cap: amount, capInherited: false })
     },
     async addTaxLine(cycleId, line) {
-      const id = crypto.randomUUID()
+      const id = newTaxLineId()
       merge('config/statementTaxes', { items: { [cycleId]: { lines: { [id]: taxLineDoc(line) } } } })
       return id
     },

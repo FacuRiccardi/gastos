@@ -108,6 +108,16 @@ function toPlans(raw: Raw | null | undefined): Plan[] {
   )
 }
 
+let lastLineTime = 0
+/**
+ * A new tax line id that sorts after every earlier one, so lines read back (sorted by id) in the order they were
+ * entered: the creation time in ms, zero-padded, never repeated within this page, plus a random part.
+ */
+export function newTaxLineId(): string {
+  lastLineTime = Math.max(Date.now(), lastLineTime + 1)
+  return `${String(lastLineTime).padStart(15, '0')}-${crypto.randomUUID().slice(0, 8)}`
+}
+
 /** A tax line as stored: the note only when there is one. */
 export function taxLineDoc(line: NewTaxLine): Raw {
   return { kind: line.kind, amount: line.amount, ...(line.note ? { note: line.note } : {}) }

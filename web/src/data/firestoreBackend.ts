@@ -16,7 +16,7 @@ import type { CardsApi } from '../cards/cardsApi'
 import { cardKey, cycleKey } from '../cards/types'
 import { merchantKey } from '../merchants/merchantKey'
 import type { Backend, PurchaseRef } from './backend'
-import { taxLineDoc, toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
+import { newTaxLineId, taxLineDoc, toAppConfig, toMonthData, toUncategorized, withInstallment } from './monthDoc'
 import { inheritSource, monthOfDay } from './months'
 import type { MonthId, UncategorizedItem } from './types'
 
@@ -255,7 +255,7 @@ export function createFirestoreBackend(db: Firestore): Backend {
       await writeMonth(month, { cap: amount, capInherited: false })
     },
     async addTaxLine(cycleId, line) {
-      const id = crypto.randomUUID()
+      const id = newTaxLineId()
       await merge('statementTaxes', { items: { [cycleId]: { lines: { [id]: taxLineDoc(line) } } } })
       return id
     },

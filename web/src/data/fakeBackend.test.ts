@@ -412,3 +412,12 @@ describe('fake backend statement taxes', () => {
     expect(taxes['a2_2026-11-30']).toEqual({ lines: [], none: false })
   })
 })
+
+describe('fake backend statement tax order', () => {
+  it('reads the lines back in the order they were added', async () => {
+    const backend = createFakeBackend()
+    const amounts = [5, 4, 3, 2, 1, 6, 7]
+    for (const amount of amounts) await backend.addTaxLine('a1_2026-11-27', { kind: 'tax', amount })
+    expect((await backend.readConfig()).statementTaxes['a1_2026-11-27'].lines.map((l) => l.amount)).toEqual(amounts)
+  })
+})
