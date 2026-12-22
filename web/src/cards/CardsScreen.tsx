@@ -38,6 +38,7 @@ import { CyclesSection } from './CyclesSection'
 import { Disclosure } from './Disclosure'
 import { usePending, type Run } from './usePending'
 import { cardKey } from './types'
+import type { StatementTaxesMap } from '@/statementTaxes/types'
 import type { Account, Card as StoredCard, Cycle } from './types'
 
 const s = strings.cards
@@ -284,6 +285,7 @@ function AccountSection({
   accounts,
   run,
   api,
+  statementTaxes,
 }: {
   account: Account
   cards: StoredCard[]
@@ -291,6 +293,7 @@ function AccountSection({
   accounts: Account[]
   run: Run
   api: CardsApi
+  statementTaxes: StatementTaxesMap
 }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -341,6 +344,7 @@ function AccountSection({
           account={account}
           cycles={cycles.filter((c) => c.accountId === account.id)}
           api={api}
+          taxes={statementTaxes}
         />
       </CardContent>
       )}
@@ -468,10 +472,12 @@ export function CardsScreen({
   data,
   seenCards,
   api,
+  statementTaxes = {},
 }: {
   data: CardsData
   seenCards: SeenCard[]
   api: CardsApi
+  statementTaxes?: StatementTaxesMap
 }) {
   const toast = useToast()
   const [failed, setFailed] = useState(false)
@@ -508,6 +514,7 @@ export function CardsScreen({
           account={account}
           cards={data.cards.filter((c) => c.accountId === account.id && accountIds.has(c.accountId))}
           cycles={data.cycles}
+          statementTaxes={statementTaxes}
           accounts={data.accounts}
           run={run}
           api={api}

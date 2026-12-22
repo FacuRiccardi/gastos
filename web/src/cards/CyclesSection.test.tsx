@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
+import type { StatementTaxesMap } from '@/statementTaxes/types'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { strings } from '@/strings'
@@ -13,12 +14,12 @@ const cycles: Cycle[] = [
   { accountId: 'acc1', closingDate: '2026-02-05', dueDate: null, month: '2026-02' },
 ]
 
-function setup(list: Cycle[] = cycles) {
+function setup(list: Cycle[] = cycles, taxes: StatementTaxesMap = {}) {
   const api = {
     addCycles: vi.fn().mockResolvedValue(undefined),
     deleteCycle: vi.fn().mockResolvedValue(undefined),
   }
-  const { rerender } = render(<CyclesSection account={account} cycles={list} api={api} />)
+  const { rerender } = render(<CyclesSection account={account} cycles={list} api={api} taxes={taxes} />)
   return {
     api,
     user: userEvent.setup(),
@@ -241,6 +242,29 @@ describe('CyclesSection', () => {
     const { user } = setup()
     await openList(user)
     expect(screen.getByRole('button', { name: s.deleteSelected(0) })).toBeDisabled()
+  })
+
+  it('warns when a cycle to delete has taxes loaded, and not for one only marked as without taxes', async () => {
+    const { user } = setup(cycles, {
+      'acc1_2026-03-05': { lines: [{ id: 'l1', kind: 'tax', amount: 100 }], none: false },
+      'acc1_2026-02-05': { lines: [], none: true },
+    })
+    await openList(user)
+    await user.click(screen.getByRole('checkbox', { name: s.selectCycleAria('05/03/2026') }))
+    await user.click(screen.getByRole('checkbox', { name: s.selectCycleAria('05/02/2026') }))
+    await user.click(screen.getByRole('button', { name: s.deleteSelected(2) }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(s.deleteCyclesTaxesWarning('05/03/2026'))
+    expect(dialog).not.toHaveTextContent('05/02/2026 tiene')
+  })
+
+  it('does not warn about taxes when none of the cycles has them', async () => {
+    const { user } = setup()
+    await openList(user)
+    await user.click(screen.getByRole('checkbox', { name: s.selectCycleAria('05/03/2026') }))
+    await user.click(screen.getByRole('button', { name: s.deleteSelected(1) }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).not.toHaveTextContent('impuestos cargados')
   })
 
   it('deleting selected cycles asks for confirmation and then calls deleteCycle for each', async () => {

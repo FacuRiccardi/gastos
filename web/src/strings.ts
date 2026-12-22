@@ -399,6 +399,10 @@ export const strings = {
     deleteSelected: (n: number) => (n === 0 ? 'Eliminar seleccionadas' : `Eliminar seleccionadas (${n})`),
     deleteCyclesTitle: (n: number) => (n === 1 ? '¿Eliminar 1 fecha de corte?' : `¿Eliminar ${n} fechas de corte?`),
     deleteCyclesText: 'Cambian los períodos de esta cuenta en Gastos. Podés volver a cargarlas después.',
+    deleteCyclesTaxesWarning: (...closings: string[]) =>
+      closings.length === 1
+        ? `El corte ${closings[0]} tiene impuestos cargados: dejan de contar en Balance hasta que lo vuelvas a cargar.`
+        : `Los cortes ${closings.join(', ')} tienen impuestos cargados: dejan de contar en Balance hasta que los vuelvas a cargar.`,
     closingRequired: 'Ingresá una fecha de corte válida.',
     addOneHeading: 'Agregar una fecha de corte',
     loadSeveralHeading: 'Cargar varias fechas de corte',
